@@ -1,0 +1,16 @@
+{
+  "name": "Apple Music VI",
+  "subtitle": "Your music on the phone and radio",
+  "developer": "santicrgt",
+  "category": "Music",
+  "version": "2.6.2",
+  "description": "Play your own Apple Music from the phone: Home, playlists, favourites, lyrics that follow the song, and a radio station of its own in every car.\nNeeds an Apple Music subscription; it brings its own player.",
+  "whats_new": "Install and remove it from the App Store.\nPlaylists can be made and changed from the phone. Songs can be added to your favourites.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/apple-music-app-on-phone/",
+  "mod": {
+    "plugin": "AppleMusicVI.asi",
+    "phone_app": "apple_music_vi",
+    "label": "Apple Music"
+  }
+}

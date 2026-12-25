@@ -1,0 +1,16 @@
+{
+  "name": "Dock Tease",
+  "subtitle": "Your boats, in the nearest water",
+  "developer": "VC Network",
+  "category": "Travel",
+  "kind": "app",
+  "version": "1.3 beta",
+  "description": "Your boats, delivered to nearby water, moved or stored.\nFrom VC Network. The first of its apps needs a new start of the game; the others do not.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/vc-network-the-vice-city-phone-overhaul/",
+  "mod": {
+    "plugin": "phonemod-v7.dll",
+    "phone_app": "vcnetwork.dock",
+    "label": "Dock Tease"
+  }
+}

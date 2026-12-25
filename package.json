@@ -1,0 +1,6 @@
+{
+  "name": "vi-apps",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node tools/build.mjs", "test": "node --test", "dev": "node tools/dev.mjs" }
+}

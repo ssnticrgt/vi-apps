@@ -1,0 +1,19 @@
+{
+  "name": "Market",
+  "subtitle": "Buy and sell vehicles",
+  "developer": "VC Network",
+  "category": "Shopping",
+  "kind": "app",
+  "version": "1.3 beta",
+  "description": "More than 160 cars, bikes, trucks, boats, helicopters and planes, right on your phone.\nFrom VC Network. The first of its apps needs a new start of the game; the others do not.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/vc-network-the-vice-city-phone-overhaul/",
+  "screenshots": [
+    "shot1.png"
+  ],
+  "mod": {
+    "plugin": "phonemod-v7.dll",
+    "phone_app": "vcnetwork.market",
+    "label": "Market"
+  }
+}

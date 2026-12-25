@@ -1,0 +1,16 @@
+{
+  "name": "Revolut",
+  "subtitle": "Your bank on the phone",
+  "developer": "Unofficial",
+  "category": "Finance",
+  "version": "0.2",
+  "description": "Move money between your bank and your Revolut, and save in vaults with a goal.\nIt is the real money of your game: save before a transfer. Take it out before you remove the app.\nRuns on phone-kit by dazacode.",
+  "whats_new": "Vaults with goals, card levels, and your balance in the corner of the screen: F9 hides it.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/revolt-bank-app/",
+  "mod": {
+    "plugin": "phone-kit.asi",
+    "phone_app": "pk_revolut",
+    "label": "Revolut"
+  }
+}

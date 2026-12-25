@@ -1,0 +1,16 @@
+{
+  "name": "My Business",
+  "subtitle": "The businesses you own",
+  "developer": "VC Network",
+  "category": "Business",
+  "kind": "app",
+  "version": "1.3 beta",
+  "description": "The businesses you own and what they take in.\nFrom VC Network. The first of its apps needs a new start of the game; the others do not.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/vc-network-the-vice-city-phone-overhaul/",
+  "mod": {
+    "plugin": "phonemod-v7.dll",
+    "phone_app": "vcnetwork.mine",
+    "label": "My Business"
+  }
+}

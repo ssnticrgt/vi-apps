@@ -1,0 +1,16 @@
+{
+  "name": "Underworld",
+  "subtitle": "Drug businesses and a crooked lawyer",
+  "developer": "VC Network",
+  "category": "Simulation",
+  "kind": "game",
+  "version": "1.3 beta",
+  "description": "Buy the place, keep it supplied and sell the goods at the Key Lento garage. Keep a crooked law firm at hand.\nFrom VC Network. The first of its apps needs a new start of the game; the others do not.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/vc-network-the-vice-city-phone-overhaul/",
+  "mod": {
+    "plugin": "phonemod-v7.dll",
+    "phone_app": "vcnetwork.underworld",
+    "label": "Underworld"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Weather",
+  "subtitle": "Pick the weather, hurricanes too",
+  "developer": "VC Network",
+  "category": "Weather",
+  "kind": "app",
+  "version": "1.3 beta",
+  "description": "Pick the weather you want, hurricanes with flooding included.\nFrom VC Network. The first of its apps needs a new start of the game; the others do not.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/vc-network-the-vice-city-phone-overhaul/",
+  "screenshots": [
+    "shot1.png"
+  ],
+  "mod": {
+    "plugin": "phonemod-v7.dll",
+    "phone_app": "vcnetwork.weather",
+    "label": "Weather"
+  }
+}

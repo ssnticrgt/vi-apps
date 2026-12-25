@@ -1,0 +1,27 @@
+name: Send an app
+description: A new app, or a new version of yours
+title: "App: "
+labels: [app]
+body:
+  - type: textarea
+    id: zip
+    attributes:
+      label: Your app
+      description: Drag your zip into this box and wait until it is uploaded (up to 25 MB). Larger than that? Put it in a release of a repository of yours and paste the link to the zip.
+    validations: { required: true }
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything we should know
+      description: Optional. How to try it, what it needs.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send it
+      options:
+        - label: I made this, or I have its maker's permission to share it here.
+          required: true
+        - label: It asks for no passwords, does not download programs and does nothing its page does not say.
+          required: true
+        - label: Everyone can see this message and the zip.
+          required: true

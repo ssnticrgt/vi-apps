@@ -1,0 +1,16 @@
+{
+  "name": "Homes",
+  "subtitle": "Homes and garages you can use",
+  "developer": "VC Network",
+  "category": "Lifestyle",
+  "kind": "app",
+  "version": "1.3 beta",
+  "description": "Homes and garages you can use.\nFrom VC Network. The first of its apps needs a new start of the game; the others do not.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/vc-network-the-vice-city-phone-overhaul/",
+  "mod": {
+    "plugin": "phonemod-v7.dll",
+    "phone_app": "vcnetwork.homes",
+    "label": "Homes"
+  }
+}

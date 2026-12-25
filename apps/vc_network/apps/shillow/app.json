@@ -1,0 +1,19 @@
+{
+  "name": "Shillow",
+  "subtitle": "Buy, rent out and sell property",
+  "developer": "VC Network",
+  "category": "Lifestyle",
+  "kind": "app",
+  "version": "1.3 beta",
+  "description": "Buy property, collect the rent and watch your balance grow.\nFrom VC Network. The first of its apps needs a new start of the game; the others do not.",
+  "updated": "Dec 2026",
+  "link": "https://gta6-mods.fr/en/vc-network-the-vice-city-phone-overhaul/",
+  "screenshots": [
+    "shot1.png"
+  ],
+  "mod": {
+    "plugin": "phonemod-v7.dll",
+    "phone_app": "vcnetwork.shillow",
+    "label": "Shillow"
+  }
+}

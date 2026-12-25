@@ -1,0 +1,12 @@
+{
+  "owner": null,
+  "added": "2026-12-25",
+  "included": "0.2.0",
+  "zip": null,
+  "package": {
+    "name": "revolut-0.2.zip",
+    "size": 29136,
+    "sha256": "d6e55449c730cd1dd4b394bc9be59a26b6a2cb7cd21393f59ca69731a2aadad9"
+  },
+  "risk": "scripts"
+}
