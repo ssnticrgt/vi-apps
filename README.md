@@ -2,7 +2,7 @@
 
 The catalogue of apps for **App Store VI**, a mod that adds apps to the phone in GTA VI.
 
-**Made an app?** Read [the guide](https://vi-apps.vercel.app/guide), make an account and [send it](https://vi-apps.vercel.app/dashboard/new). It is checked in your browser and again on the site; then a person looks at it.
+**Made an app?** Read [the guide](https://vi-apps.vercel.app/guide), make an account and [upload it](https://vi-apps.vercel.app/dashboard/new). It is checked in your browser and again on the site; then a person looks at it.
 
 ## How it works
 
