@@ -12,7 +12,7 @@ The catalogue of apps for **App Store VI**, a mod that adds apps to the phone in
 | `lib/`, `api/site.mjs` | The site: accounts, apps, ratings, comments, reviews, `catalog.json`. Postgres (Neon) on Vercel |
 | `site/`, `tools/build.mjs` | Scripts, styles, the guide and the forms |
 | `front/` | What the store in the game puts forward: `front.json` and its pictures |
-| `template/lucky_dice` | The example to start from |
+| `template/my_app` | The template to start from |
 | `tools/check.mjs` | The check, the same in the browser and on the site. It never runs anything from a zip |
 | `tools/publish.mjs` | Every 15 minutes GitHub Actions puts approved zips into releases, and every hour it counts downloads |
 | `apps/`, `tools/seed.mjs` | The first apps, to start a new database with |

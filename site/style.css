@@ -135,3 +135,4 @@ details { border-bottom: 1px solid var(--line); padding-block: 12px } summary { 
 @media (max-width: 760px) { .bar .find, .bar .sort { flex: 1 1 100% } .two { grid-template-columns: 1fr } .rating { gap: 20px } .cover { border-radius: 16px } }
 @media (max-width: 520px) { .top nav { flex-wrap: wrap } .top nav a { padding: 10px 9px; font-size: 15.5px } #me { max-width: 40vw; overflow: hidden; text-overflow: ellipsis } }
 .own img { align-self: flex-start } #send { margin-top: 44px } .card .risk { margin-block: 16px } .code { margin-bottom: 20px } .pic .link { margin-left: 12px } .own h3 { font-size: 1.15rem }
+.tpl { margin-top: 32px } .tpl img { width: 200px; border-radius: 20px; box-shadow: 0 0 0 1px var(--line) }

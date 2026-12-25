@@ -9,6 +9,7 @@ rmSync('dist', { recursive: true, force: true })
 mkdirSync('dist/front', { recursive: true })
 for (const f of ['app.js', 'style.css', 'img']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
 await build({ entryPoints: ['site/submit.js'], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: 'dist/submit.js', logLevel: 'error' })
+for (const n of [1, 2, 3]) cpSync(`template/my_app/shot${n}.png`, `dist/img/template${n}.png`)
 for (const [f, b] of frontPage().pictures) writeFileSync(`dist/${f}`, b)
 const page = (path, title, about, body, more = '') => writeFileSync(`dist${path}.html`, make(path, title, about, body).replace('</head>', more + '</head>'))
 
@@ -29,7 +30,7 @@ page('/submit', 'Send your app', 'Check your app here and send it.', `
 <p>Stuck? Ask on <a href="${e(site.discord)}">Discord</a>. What you send is public once it is approved.</p></section>`, '<script type="module" src="/submit.js"></script>\n')
 
 // ---- the guide
-const code = readFileSync('template/lucky_dice/app.luau', 'utf8'), json = readFileSync('template/lucky_dice/app.json', 'utf8')
+const code = readFileSync('template/my_app/app.luau', 'utf8'), json = readFileSync('template/my_app/app.json', 'utf8')
 const ask = `I want to make an app for App Store VI, a mod that adds apps to the phone in GTA VI.
 The app is one file, app.luau, in Luau. It returns a table with these functions:
 - draw(): draws the whole screen, every frame. The screen is 512 x 1024.
@@ -45,23 +46,24 @@ save(table), up to 64 KB - load() - close()
 and the values phone.dark, phone.hour, phone.minute (the game's clock), phone.time (seconds), phone.held (a direction held).
 Colours are "rrggbb" or "rrggbbaa". There are no files, no network, no sound, no require and nothing of the game.
 Each call has to end within 0.2 seconds and the app has 64 MB.
-Here is a whole app that works:
+Here is the template, a whole app that works. Use its pieces (top, row, tick, switch, button, tabs), and leave out what my app does not need:
 
 ${code}
 Make me this app: `
 writeFileSync('dist/ask-ai.txt', ask)
-page('/guide', 'Make an app', 'Everything you need to make an app for the phone in GTA VI: the example, app.json, what an app can draw, and the rules.', `
+page('/guide', 'Make an app', 'Everything you need to make an app for the phone in GTA VI: the template, app.json, what an app can draw, and the rules.', `
 <div class="doc">
 <h1>Make an app</h1>
 <p class="lead">An app is a folder with a few pictures and one file of Lua. Nothing to compile. If you can change numbers in a file, you can make one.</p>
-<p class="acts"><a class="go" href="/lucky_dice.zip" download>Get the example</a><a class="go quiet" href="/ask-ai.txt" download>Get the text for an AI</a></p>
+<p class="acts"><a class="go" href="/my_app.zip" download>Get the template</a><a class="go quiet" href="/ask-ai.txt" download>Get the text for an AI</a></p>
 <nav class="toc" aria-label="On this page"><a href="#need">What you need</a><a href="#steps">Step by step</a><a href="#json">app.json</a><a href="#phone">What an app can do</a><a href="#mods">Your mod has a phone app</a><a href="#rules">Rules</a><a href="#accounts">Your data</a></nav>
+<div class="shots tpl">${[1, 2, 3].map(n => `<img src="/img/template${n}.png" alt="The template, ${['its list', 'its game', 'its settings'][n - 1]}" width="384" height="768">`).join('')}</div>
 <h2 id="need">What you need</h2>
 <ul><li>GTA VI on PC with VODKA and VISE, and App Store VI ${e(site.store)} or newer</li><li>A text editor</li><li>An idea of your own, or its maker’s permission</li></ul>
 <h2 id="steps">Step by step</h2>
 <ol>
-<li><b>Get the example</b> and unpack it. It is a small dice game that works.</li>
-<li><b>Name the folder</b> after your app, in small letters, digits and <code>_</code>. That name is yours for good.
+<li><b>Get the template</b> and unpack it. It is an app that works already: a list with ticks, a small game and settings, each on its own tab, with day and night. Its title bar, rows, switches, buttons and tabs are yours to use.</li>
+<li><b>Rename the folder</b> from <code>my_app</code> to the name of your app, in small letters, digits and <code>_</code>. That name is yours for good.
 <pre>my_app
   app.json    what the store shows
   app.luau    the app
@@ -69,7 +71,7 @@ page('/guide', 'Make an app', 'Everything you need to make an app for the phone 
   tile.png    256 x 256, round, for the home screen
   shot1.png   384 x 768, up to 8 of them</pre></li>
 <li><b>Try it.</b> Put the folder in <code>VODKA\\scripts\\app_store_vi\\apps</code> and start the game. It is in the App Store on the phone.</li>
-<li><b>Change it</b> until it is yours. After a change to a file, close the app and open it again. A new folder or a change to <code>app.json</code> needs a new start of the game. If the app stops, <code>VODKA\\vise.log</code> says why, in lines that start with <code>AppStoreVI:</code>. <code>print</code> writes there too.</li>
+<li><b>Change it</b> until it is yours: start with the part “CHANGE THIS” of <code>app.luau</code>, then your name and your words in <code>app.json</code>, then the pictures. Delete the tabs you do not need. After a change to a file, close the app and open it again. A new folder or a change to <code>app.json</code> needs a new start of the game. If the app stops, <code>VODKA\\vise.log</code> says why, in lines that start with <code>AppStoreVI:</code>. <code>print</code> writes there too.</li>
 <li><b>Pack it.</b> Right-click the folder, Compress to ZIP file.</li>
 <li><b>Check and send it</b> on <a href="/submit">Send your app</a>.</li>
 </ol>
@@ -110,5 +112,5 @@ page('/guide', 'Make an app', 'Everything you need to make an app for the phone 
 <h2 id="accounts">Your account and your data</h2>
 <ul><li>We keep your name, your password in a form nobody can read back, and what you post: apps, ratings and comments. No email, no tracking, no ads.</li><li>One cookie keeps you signed in. Your network address is only kept scrambled, for up to a day, to stop floods.</li><li>Lost your password? The recovery code you got at the start sets a new one.</li><li>You can delete your account from its page. Your ratings and comments go with it.</li></ul>
 </div>`)
-writeFileSync('dist/lucky_dice.zip', await writeZip(readdirSync('template/lucky_dice').map(f => [`lucky_dice/${f}`, new Uint8Array(readFileSync(`template/lucky_dice/${f}`))])))
+writeFileSync('dist/my_app.zip', await writeZip(readdirSync('template/my_app').map(f => [`my_app/${f}`, new Uint8Array(readFileSync(`template/my_app/${f}`))])))
 console.log(`${readdirSync('dist', { recursive: true }).length} files`)

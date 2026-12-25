@@ -6,43 +6,44 @@ import { check, newer } from '../tools/check.mjs'
 import { serve } from '../tools/dev.mjs'
 import { youtube } from '../lib/apps.mjs'
 import { open } from '../lib/db.mjs'
-const T = 'template/lucky_dice/', enc = s => new TextEncoder().encode(s)
-const base = () => new Map(readdirSync(T).map(f => [`my_app/${f}`, new Uint8Array(readFileSync(T + f))]))
+const T = 'template/my_app/', enc = s => new TextEncoder().encode(s)
+const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.name = 'Dice'; j.developer = 'Ana' }); return m }
 const run = async (change, o) => { const m = base(); change?.(m); return check(await writeZip([...m]), o) }
-const json = (m, f) => { const j = JSON.parse(new TextDecoder().decode(m.get('my_app/app.json'))); f(j); m.set('my_app/app.json', enc(JSON.stringify(j))) }
-const mod = m => { m.delete('my_app/app.luau'); json(m, j => j.mod = { plugin: 'phone-kit.asi', phone_app: 'pk_my_app' }); m.set('my_app/files/scripts/phone_kit/apps/my_app/app.js', enc('fetch("https://Example.com/x")')) }
+const json = (m, f) => { const j = JSON.parse(new TextDecoder().decode(m.get('dice_app/app.json'))); f(j); m.set('dice_app/app.json', enc(JSON.stringify(j))) }
+const mod = m => { m.delete('dice_app/app.luau'); json(m, j => j.mod = { plugin: 'phone-kit.asi', phone_app: 'pk_dice_app' }); m.set('dice_app/files/scripts/phone_kit/apps/dice_app/app.js', enc('fetch("https://Example.com/x")')) }
 const bad = (r, words) => { assert.equal(r.ok, false); assert.match(r.errors.join('\n'), words) }
 
-test('the example passes', async () => { const r = await run(); assert.deepEqual([r.ok, r.errors, r.warnings, r.id, r.risk], [true, [], [], 'my_app', 'safe']) })
+test('the template is not sent as it is', async () => { bad(await check(await writeZip(readdirSync(T).map(f => [`my_app/${f}`, new Uint8Array(readFileSync(T + f))]))), /still has the template[^]*still says/) })
+test('the template, renamed, passes', async () => { const r = await run(); assert.deepEqual([r.ok, r.errors, r.warnings, r.id, r.risk], [true, [], [], 'dice_app', 'safe']) })
 test('a mod with files passes and is said to touch the game', async () => { const r = await run(mod); assert.deepEqual([r.errors, r.risk, r.hosts], [[], 'scripts', ['example.com']]) })
 test('what is missing or wrong is said', async () => {
-  bad(await run(m => m.delete('my_app/icon.png')), /icon\.png is missing/)
-  bad(await run(m => m.delete('my_app/app.luau')), /no app\.luau/)
-  bad(await run(m => m.delete('my_app/app.json')), /app\.json is missing/)
-  bad(await run(m => m.set('my_app/app.json', enc('{"name": "x",}'))), /app\.json is not right/)
+  bad(await run(m => m.delete('dice_app/icon.png')), /icon\.png is missing/)
+  bad(await run(m => m.delete('dice_app/app.luau')), /no app\.luau/)
+  bad(await run(m => m.delete('dice_app/app.json')), /app\.json is missing/)
+  bad(await run(m => m.set('dice_app/app.json', enc('{"name": "x",}'))), /app\.json is not right/)
   bad(await run(m => json(m, j => { delete j.name; j.version = 'one'; j.link = 'javascript:alert(1)'; j.screenshots = ['../x.png'] })), /name[^]*version[^]*link[^]*screenshots/)
-  bad(await run(m => m.set('my_app/icon.png', enc('no'))), /not a PNG/)
+  bad(await run(m => m.set('dice_app/icon.png', enc('no'))), /not a PNG/)
   bad(await run(m => m.set('loose.txt', enc('x'))), /one folder/)
-  bad(await run(m => { for (const [n, b] of [...m]) { m.delete(n); m.set(n.replace('my_app', 'My App'), b) } }), /small letters/)
+  bad(await run(m => { for (const [n, b] of [...m]) { m.delete(n); m.set(n.replace('dice_app', 'My App'), b) } }), /small letters/)
 })
 test('what is dangerous is not taken', async () => {
-  for (const n of ['x.exe', 'x.bat', 'x.ps1', 'x.lnk', 'x']) bad(await run(m => m.set('my_app/' + n, enc('x'))), /not allowed/)
-  bad(await run(m => { mod(m); m.set('my_app/files/mods/x.dll', enc('x')) }), /makers we know/)
-  assert.equal((await run(m => { mod(m); m.set('my_app/files/mods/x.dll', enc('x')) }, { trusted: true })).risk, 'native')
-  bad(await run(m => { mod(m); m.set('my_app/files/vise_core.txt', enc('x')) }), /only have scripts/)
-  for (const n of ['scripts/app_store_vi/store.json', 'plugins/AppStoreVI.txt', 'scripts/phone_kit/sdk/phone-kit.js']) bad(await run(m => { mod(m); m.set('my_app/files/' + n, enc('x')) }, { trusted: true }), /belongs to the store/)
+  for (const n of ['x.exe', 'x.bat', 'x.ps1', 'x.lnk', 'x']) bad(await run(m => m.set('dice_app/' + n, enc('x'))), /not allowed/)
+  bad(await run(m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) }), /makers we know/)
+  assert.equal((await run(m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) }, { trusted: true })).risk, 'native')
+  bad(await run(m => { mod(m); m.set('dice_app/files/vise_core.txt', enc('x')) }), /only have scripts/)
+  for (const n of ['scripts/app_store_vi/store.json', 'plugins/AppStoreVI.txt', 'scripts/phone_kit/sdk/phone-kit.js']) bad(await run(m => { mod(m); m.set('dice_app/files/' + n, enc('x')) }, { trusted: true }), /belongs to the store/)
 })
 test('names the store in the game cannot use are said here', async () => {
-  for (const n of ['café.txt', '.x/a.txt', 'nul.txt', 'com1.json']) bad(await run(m => m.set('my_app/' + n, enc('x'))), /file names can only/)
-  assert.ok((await run(m => { mod(m); m.set("my_app/files/mods/my app/Read me (1).txt", enc('x')) })).ok)
+  for (const n of ['café.txt', '.x/a.txt', 'nul.txt', 'com1.json']) bad(await run(m => m.set('dice_app/' + n, enc('x'))), /file names can only/)
+  assert.ok((await run(m => { mod(m); m.set("dice_app/files/mods/my app/Read me (1).txt", enc('x')) })).ok)
 })
 test('a zip that lies is not read', async () => {
-  for (const n of ['my_app/../../x.txt', '/x.txt', 'C:/x.txt', 'my_app/a|b', 'my_app/x.', 'my_app//x']) bad(await check(await writeZip([[n, enc('x')]])), /file name/)
+  for (const n of ['dice_app/../../x.txt', '/x.txt', 'C:/x.txt', 'dice_app/a|b', 'dice_app/x.', 'dice_app//x']) bad(await check(await writeZip([[n, enc('x')]])), /file name/)
   bad(await check(enc('hello'.repeat(20))), /not a zip/)
-  bad(await check(await writeZip([['my_app/A.txt', enc('1')], ['my_app/a.txt', enc('2')]])), /same name/)
-  const z = await writeZip([['my_app/big.txt', new Uint8Array(1 << 20)]]), v = new DataView(z.buffer)
+  bad(await check(await writeZip([['dice_app/A.txt', enc('1')], ['dice_app/a.txt', enc('2')]])), /same name/)
+  const z = await writeZip([['dice_app/big.txt', new Uint8Array(1 << 20)]]), v = new DataView(z.buffer)
   let c = z.length - 22; c = v.getUint32(c + 16, true); v.setUint32(c + 24, 10, true) // says 10 bytes, holds a megabyte
-  await assert.rejects(async () => (await readZip(z)).get('my_app/big.txt').read(), /larger than the zip says/)
+  await assert.rejects(async () => (await readZip(z)).get('dice_app/big.txt').read(), /larger than the zip says/)
   await assert.rejects(readZip(await writeZip([['a', new Uint8Array(9)]]), { files: 9, total: 5 }), /too large/)
 })
 test('versions', () => { assert.ok(newer('1.10', '1.9') && newer('1.0', '1.0 beta') && newer('2', '1.9.9') && !newer('1.0', '1.0') && !newer('1.0 beta', '1.0')) })
@@ -103,20 +104,20 @@ test('stars and comments', async () => {
   let last; for (let i = 0; i < 8; i++) last = await bob('comment', { app: 'tocai', body: 'again ' + i }); assert.equal(last.code, 429)
 })
 test('an app from its maker to the game, and its next version', async () => {
-  assert.ok((await upload(ana, m => m.delete('my_app/icon.png'))).result.errors[0].includes('icon.png'))
+  assert.ok((await upload(ana, m => m.delete('dice_app/icon.png'))).result.errors[0].includes('icon.png'))
   assert.ok((await ana('submit', { url: 'https://evil.com/x.zip' })).result.errors.length)
-  assert.ok((await upload(ana, m => { mod(m); m.set('my_app/files/mods/x.dll', enc('x')) })).result.errors.length)
+  assert.ok((await upload(ana, m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) })).result.errors.length)
   assert.equal((await upload(ana, null, 'The first one')).ok, true)
   assert.match((await upload(ana, m => json(m, j => j.version = '1.1'))).result.errors[0], /still waiting/)
   assert.match((await upload(bob)).result.errors[0], /someone else/)
-  const has = async () => (await fetch(at + '/catalog.json').then(r => r.json())).apps.find(a => a.id === 'my_app')
-  assert.equal(await has(), undefined); assert.equal((await nobody.see('/app/my_app')).code, 404)
+  const has = async () => (await fetch(at + '/catalog.json').then(r => r.json())).apps.find(a => a.id === 'dice_app')
+  assert.equal(await has(), undefined); assert.equal((await nobody.see('/app/dice_app')).code, 404)
   const id = Number((await boss.see('/review')).text.match(/name="id" value="(\d+)"/)[1])
   assert.ok((await boss('approve', { id })).ok); assert.ok((await boss('approve', { id })).error)
-  const [v] = await robot(); assert.equal(v.app, 'my_app')
-  assert.equal((await robot({ id, url: 'https://evil.com/my_app.zip' })).ok, false)
-  const url = 'https://github.com/ssnticrgt/vi-apps/releases/download/my_app-1.0/my_app-1.0.zip'
-  assert.equal((await robot({ id, url })).ok, true); await robot({ counts: { 'my_app-1.0.zip': 1234, 'x': 5 } })
+  const [v] = await robot(); assert.equal(v.app, 'dice_app')
+  assert.equal((await robot({ id, url: 'https://evil.com/dice_app.zip' })).ok, false)
+  const url = 'https://github.com/ssnticrgt/vi-apps/releases/download/dice_app-1.0/dice_app-1.0.zip'
+  assert.equal((await robot({ id, url })).ok, true); await robot({ counts: { 'dice_app-1.0.zip': 1234, 'x': 5 } })
   const a = await has(); assert.deepEqual([a.version, a.zip.url, a.zip.sha256, a.whats_new, a.downloads, a.developer], ['1.0', url, v.sha256, 'The first one', 1234, 'Ana'])
   assert.equal((await fetch(`${at}/${a.icon}`)).headers.get('content-type'), 'image/png')
   assert.match((await upload(ana)).result.errors[0], /higher version/)
@@ -127,12 +128,12 @@ test('an app from its maker to the game, and its next version', async () => {
 test('a maker changes the page', async () => {
   const icon = readFileSync(T + 'icon.png'), up = b => ana('image', null, { type: 'image/png', raw: b })
   const n = (await up(icon)).name; assert.ok((await up(enc('no picture'))).error)
-  const f = { app: 'my_app', name: 'My "App"', subtitle: 'Now better', description: 'A description that is long enough.', category: 'Games', kind: 'game', icon: n, cover: '', shots: '[]', videos: 'https://youtu.be/dQw4w9WgXcQ', link: '' }
+  const f = { app: 'dice_app', name: 'My "App"', subtitle: 'Now better', description: 'A description that is long enough.', category: 'Games', kind: 'game', icon: n, cover: '', shots: '[]', videos: 'https://youtu.be/dQw4w9WgXcQ', link: '' }
   assert.ok((await ana('edit', f)).ok); assert.equal((await bob('edit', f)).code, 403)
   for (const x of [{ icon: '../../x.png' }, { cover: n }, { shots: `["apps/i/${'0'.repeat(40)}.png"]` }, { videos: 'https://evil.com' }, { link: 'javascript:alert(1)' }, { name: '' }, { category: 'Nonsense' }]) assert.ok((await ana('edit', { ...f, ...x })).error, JSON.stringify(x))
-  const t = (await nobody.see('/app/my_app')).text; assert.ok(t.includes('Now better') && t.includes('My &#34;App&#34;') && t.includes('dQw4w9WgXcQ'))
-  await boss('hide', { app: 'my_app', hide: '1' }); assert.equal((await nobody.see('/app/my_app')).code, 404); assert.equal((await ana('hide', { app: 'my_app', hide: '' })).code, 403)
-  await boss('hide', { app: 'my_app', hide: '' }); await ana('hide', { app: 'my_app', hide: '1' }); assert.ok((await ana('hide', { app: 'my_app', hide: '' })).ok)
+  const t = (await nobody.see('/app/dice_app')).text; assert.ok(t.includes('Now better') && t.includes('My &#34;App&#34;') && t.includes('dQw4w9WgXcQ'))
+  await boss('hide', { app: 'dice_app', hide: '1' }); assert.equal((await nobody.see('/app/dice_app')).code, 404); assert.equal((await ana('hide', { app: 'dice_app', hide: '' })).code, 403)
+  await boss('hide', { app: 'dice_app', hide: '' }); await ana('hide', { app: 'dice_app', hide: '1' }); assert.ok((await ana('hide', { app: 'dice_app', hide: '' })).ok)
 })
 test('the catalogue has all that the store in the game reads', async () => {
   const c = await fetch(at + '/catalog.json').then(r => r.json()); assert.equal(c.format, 1)
@@ -148,6 +149,6 @@ test('a lost password, and leaving', async () => {
   const r = await nobody('recover', { name: 'ana', code: code.toLowerCase(), pass: 'another one' }); assert.ok(r.ok && r.code !== code)
   assert.equal((await ana.see('/account')).code, 303); assert.equal((await ana('recover', { name: 'ana', code, pass: 'another one' })).code, 403)
   assert.ok((await ana('login', { name: 'ana', pass: 'another one' })).ok); assert.equal((await ana('leave', { pass: 'wrong wrong' })).code, 403)
-  assert.ok((await ana('leave', { pass: 'another one' })).ok); assert.equal((await nobody.see('/app/my_app')).code, 200); assert.equal((await nobody.see('/u/ana')).code, 404)
+  assert.ok((await ana('leave', { pass: 'another one' })).ok); assert.equal((await nobody.see('/app/dice_app')).code, 200); assert.equal((await nobody.see('/u/ana')).code, 404)
   await boss('person', { name: 'bob', what: 'ban' }); assert.equal((await bob('about', { about: 'x' })).code, 401)
 })

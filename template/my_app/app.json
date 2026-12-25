@@ -1,0 +1,11 @@
+{
+  "name": "My App",
+  "subtitle": "What it does, in a few words",
+  "developer": "Your name",
+  "category": "Utilities",
+  "kind": "app",
+  "version": "1.0",
+  "description": "Say here what your app does and why someone would want it. Use \n for a new line.",
+  "whats_new": "First version.",
+  "screenshots": ["shot1.png", "shot2.png", "shot3.png"]
+}

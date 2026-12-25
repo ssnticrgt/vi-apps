@@ -30,6 +30,7 @@ export async function check(bytes, { trusted = false } = {}) {
     if (tops.size !== 1 || [...all.keys()].some(n => !n.includes('/'))) { no('The zip must have one folder in it, named like your app, with everything inside. Compress the folder itself, not the files in it.'); return r }
     r.id = [...tops][0]
     if (!goodId(r.id)) no('The folder’s name can only have small letters, digits and _, and starts with a letter. For example: my_app')
+    if (r.id === 'my_app') no('The folder still has the template’s name, my_app. Rename it after your app.')
     const files = new Map([...all].map(([n, f]) => [n.slice(r.id.length + 1), f]))
     r.files = [...files].map(([name, f]) => ({ name, size: f.size }))
     r.app = await one(files, '', no, hm)
@@ -41,6 +42,7 @@ export async function check(bytes, { trusted = false } = {}) {
     }
     const own = [...files.keys()].filter(n => n.startsWith('files/'))
     if (r.app) {
+      if (r.app.name === 'My App' || r.app.developer === 'Your name') no('app.json still says “My App” or “Your name”. Write yours.')
       const mod = r.app.mod
       if (!files.has('app.luau') && !mod) no('There is no app.luau. If your app is a mod of its own, say so with "mod" in app.json.')
       if (files.has('app.luau') && (mod || own.length)) no('An app is either app.luau or a mod with files/, not both.')
