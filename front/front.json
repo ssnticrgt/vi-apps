@@ -1,0 +1,140 @@
+{
+ "today": [
+  {
+   "app": "vc_network",
+   "kicker": "APP OF THE DAY",
+   "title": "Half the City on Your Phone",
+   "image": "today_vc.png"
+  },
+  {
+   "app": "apple_music_vi",
+   "kicker": "NOW ON YOUR PHONE",
+   "title": "Your Songs, All Over Leonida",
+   "image": "today_music.png"
+  },
+  {
+   "kicker": "NEW THIS WEEK",
+   "title": "Get These First",
+   "apps": [
+    "tocai",
+    "casino",
+    "market",
+    "revolut"
+   ]
+  },
+  {
+   "app": "casino",
+   "kicker": "GAME OF THE DAY",
+   "title": "Slots, Cards and Horses",
+   "image": "today_casino.png"
+  }
+ ],
+ "games": {
+  "featured": [
+   {
+    "app": "casino",
+    "kicker": "VC Network",
+    "line": "Slots, roulette, cards and horses",
+    "image": "f_casino.png"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Top Free Games",
+    "ranked": true,
+    "apps": [
+     "casino",
+     "underworld"
+    ]
+   }
+  ]
+ },
+ "apps": {
+  "featured": [
+   {
+    "app": "vc_network",
+    "kicker": "New App",
+    "line": "All 13 apps at once",
+    "image": "f_vc.png"
+   },
+   {
+    "app": "tocai",
+    "kicker": "New App",
+    "line": "Search and play any song",
+    "image": "f_tocai.png"
+   },
+   {
+    "app": "apple_music_vi",
+    "kicker": "Music",
+    "line": "Your music on the phone and radio",
+    "image": "f_music.png"
+   },
+   {
+    "app": "revolut",
+    "kicker": "Finance",
+    "line": "Your bank on the phone",
+    "image": "f_revolut.png"
+   },
+   {
+    "app": "weather_vc",
+    "kicker": "VC Network",
+    "line": "Pick the weather, hurricanes too",
+    "image": "f_weather.png"
+   },
+   {
+    "app": "market",
+    "kicker": "VC Network",
+    "line": "Buy and sell vehicles",
+    "image": "f_market.png"
+   },
+   {
+    "app": "crew",
+    "kicker": "VC Network",
+    "line": "Text your friends",
+    "image": "f_crew.png"
+   }
+  ],
+  "sections": [
+   {
+    "title": "Top Free Apps",
+    "ranked": true,
+    "apps": [
+     "apple_music_vi",
+     "tocai",
+     "vc_network",
+     "revolut"
+    ]
+   },
+   {
+    "title": "From VC Network",
+    "apps": [
+     "shillow",
+     "market",
+     "crew",
+     "weather_vc",
+     "bank_vc",
+     "homes",
+     "dock_tease",
+     "my_business",
+     "zitbuysell",
+     "radio_vc",
+     "wait_vc"
+    ]
+   }
+  ]
+ },
+ "discover": [
+  "music",
+  "bank",
+  "casino"
+ ],
+ "suggested": [
+  "tocai",
+  "casino",
+  "market",
+  "apple_music_vi",
+  "bank_vc",
+  "revolut",
+  "vc_network"
+ ]
+}

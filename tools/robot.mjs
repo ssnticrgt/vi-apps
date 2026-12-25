@@ -50,6 +50,8 @@ export async function store(root, r, bytes, info) {
     writeFileSync(`${to}/app.json`, JSON.stringify(app, null, 2) + '\n')
     for (const p of ['icon.png', ...(app.screenshots ?? [])]) writeFileSync(`${to}/${p}`, await files.get(`${r.id}/${from}${p}`).read())
   }
+  // the runner loads an .asi before the game starts: the store has to say so before anyone gets it
+  if (r.app.mod && r.files.some(f => /^files\/plugins\/.+\.asi$/i.test(f.name))) r.app.mod.restart = true
   await put('', dir, r.app)
   for (const { id, ...a } of r.parts) await put(`apps/${id}/`, `${dir}/apps/${id}`, a)
   writeFileSync(`${dir}/entry.json`, JSON.stringify({ ...info, risk: r.risk }, null, 2) + '\n')

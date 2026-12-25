@@ -1,12 +1,10 @@
 {
   "owner": null,
   "added": "2026-12-25",
-  "included": "0.2.0",
-  "zip": null,
-  "package": {
-    "name": "tocai-1.1.0.zip",
-    "size": 615659,
-    "sha256": "07ef434cb30c7b0e9f56757db733c42770859d41741c8f7a0bf6ddd05559f671"
+  "zip": {
+    "url": "https://github.com/ssnticrgt/vi-apps/releases/download/tocai-1.1.0/tocai-1.1.0.zip",
+    "size": 615682,
+    "sha256": "eb08ab8ce86a44fa04841d9e093a60b7876c20faf0cc022068f130cee73edb66"
   },
   "risk": "native"
 }

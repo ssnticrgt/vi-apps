@@ -31,6 +31,15 @@ test('what is dangerous is not taken', async () => {
   bad(await run(m => { mod(m); m.set('my_app/files/vise_core.txt', enc('x')) }), /only have scripts/)
   for (const n of ['scripts/app_store_vi/store.json', 'plugins/AppStoreVI.txt', 'scripts/phone_kit/sdk/phone-kit.js']) bad(await run(m => { mod(m); m.set('my_app/files/' + n, enc('x')) }, { trusted: true }), /belongs to the store/)
 })
+test('names the store in the game cannot use are said here', async () => {
+  for (const n of ['café.txt', '.x/a.txt', 'nul.txt', 'com1.json']) bad(await run(m => m.set('my_app/' + n, enc('x'))), /file names can only/)
+  assert.ok((await run(m => { mod(m); m.set("my_app/files/mods/my app/Read me (1).txt", enc('x')) })).ok)
+})
+test('an app with an .asi says that it needs a new start', async () => {
+  const root = mkdtempSync(tmpdir() + '/vi-apps-'), m = base(); mod(m); m.set('my_app/files/plugins/X.asi', enc('x'))
+  const z = await writeZip([...m]), r = await check(z, { trusted: true }); assert.ok(r.ok, r.errors.join())
+  await store(root, r, z, {}); assert.equal(JSON.parse(readFileSync(root + '/apps/my_app/app.json', 'utf8')).mod.restart, true)
+})
 test('a zip that lies is not read', async () => {
   for (const n of ['my_app/../../x.txt', '/x.txt', 'C:/x.txt', 'my_app/a|b', 'my_app/x.', 'my_app//x']) bad(await check(await writeZip([[n, enc('x')]])), /file name/)
   bad(await check(enc('hello'.repeat(20))), /not a zip/)

@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, cpSync, existsSync, statSync } from 'node:fs'
 import { writeZip } from './zip.mjs'
 import { RISK } from './check.mjs'
+import { createHash } from 'node:crypto'
 
 const site = JSON.parse(readFileSync('site.json', 'utf8'))
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -59,7 +60,7 @@ ${body}
   writeFileSync(f, html)
 }
 const row = (a, href, tag = '') => `<li class="app" data-words="${e([a.name, a.subtitle, a.developer, a.category].join(' ').toLowerCase())}" data-kind="${e(a.category)}"><a href="${href}"><img src="${a.at}icon.png" alt="" width="76" height="76" loading="lazy"><span class="what"><b>${e(a.name)}</b><span>${e(a.subtitle)}</span><small>${e(a.developer)}</small></span>${tag}</a></li>`
-const where = a => a.zip ? `<span class="pill">${mb(a.zip.size)}</span>` : a.included ? `<span class="pill">Included</span>` : ''
+const where = a => a.zip ? `<span class="pill">${mb(a.zip.size)}</span>` : ''
 
 // ---- the apps
 const kinds = [...new Set(apps.flatMap(a => [a.category, ...a.parts.map(p => p.category)]))].sort()
@@ -81,11 +82,11 @@ ${apps.filter(a => a.parts.length).map(a => `<h2 class="set">Inside ${e(a.name)}
 for (const a of apps) {
   const same = apps.filter(o => o.id !== a.id && o.developer === a.developer), like = apps.filter(o => o.id !== a.id && o.developer !== a.developer).sort((x, y) => (y.category === a.category) - (x.category === a.category)).slice(0, 6)
   const shots = [...(a.screenshots ?? []).map(s => a.at + s)]
-  const get = a.zip ? `<a class="go" href="${e(a.zip.url)}">Download ${mb(a.zip.size)}</a>` : a.included ? `<span class="have">Comes with App Store VI ${e(a.included)}</span><p class="hint">Open the App Store on the phone in the game and press GET.</p>` : ''
+  const get = a.zip ? `<span class="have">Get it in the game</span><p class="hint">Open the App Store on the phone and press GET. Or <a href="${e(a.zip.url)}">download the zip</a> (${mb(a.zip.size)}) to look at it.</p>` : ''
   page(`/app/${a.id}`, `${a.name} · ${site.name}`, a.subtitle, `
 <article class="one">
 <header><img src="${a.at}icon.png" alt="" width="148" height="148"><div><h1>${e(a.name)}</h1><p class="sub">${e(a.subtitle)}</p><p class="by">${e(a.developer)}</p>${get}</div></header>
-<dl class="facts"><div><dt>Kind</dt><dd>${e(a.category)}</dd></div><div><dt>Version</dt><dd>${e(a.version)}</dd></div>${a.zip || a.package ? `<div><dt>Size</dt><dd>${mb((a.zip ?? a.package).size)}</dd></div>` : ''}<div><dt>Updated</dt><dd>${e(new Date(a.added + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</dd></div></dl>
+<dl class="facts"><div><dt>Kind</dt><dd>${e(a.category)}</dd></div><div><dt>Version</dt><dd>${e(a.version)}</dd></div>${a.zip ? `<div><dt>Size</dt><dd>${mb(a.zip.size)}</dd></div>` : ''}<div><dt>Updated</dt><dd>${e(new Date(a.added + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</dd></div></dl>
 ${shots.length ? `<div class="shots" tabindex="0" role="group" aria-label="Screenshots">${shots.map((s, i) => `<img src="${s}" alt="${e(a.name)}, screenshot ${i + 1}" width="384" height="768" loading="lazy">`).join('')}</div>` : ''}
 <section><h2>About</h2>${lines(a.description)}</section>
 ${a.whats_new ? `<section><h2>What’s new in ${e(a.version)}</h2>${lines(a.whats_new)}</section>` : ''}
@@ -192,6 +193,18 @@ page('/404', `Not here · ${site.name}`, 'This page does not exist.', '<h1>There
 
 writeFileSync('dist/lucky_dice.zip', await writeZip(readdirSync('template/lucky_dice').map(f => [`lucky_dice/${f}`, new Uint8Array(readFileSync(`template/lucky_dice/${f}`))])))
 // What the App Store in the game will read. Addresses of pictures count from this file.
-const out = ({ at, id, parts, owner, package: _, included, ...a }) => ({ id, ...a, icon: at.slice(1) + 'icon.png', screenshots: (a.screenshots ?? []).map(s => at.slice(1) + s), ...(included && { included }), ...(parts?.length && { apps: parts.map(out) }) })
-writeFileSync('dist/catalog.json', JSON.stringify({ format: 1, apps: apps.map(out) }))
+const out = ({ at, id, parts, owner, package: _, ...a }) => ({ id, ...a, icon: at.slice(1) + 'icon.png', screenshots: (a.screenshots ?? []).map(s => at.slice(1) + s), ...(parts?.length && { apps: parts.map(out) }) })
+// What the store puts forward: front/front.json. A picture's address has its checksum, so a new one is never an old one.
+const known = new Set(apps.flatMap(a => [a.id, ...a.parts.map(p => p.id)]))
+mkdirSync('dist/front', { recursive: true })
+const front = JSON.parse(readFileSync('front/front.json', 'utf8'), (k, v) => {
+  if (k === 'image') {
+    const b = readFileSync(`front/${v}`), to = `front/${v.slice(0, -4)}-${createHash('sha256').update(b).digest('hex').slice(0, 10)}.png`
+    writeFileSync(`dist/${to}`, b)
+    return to
+  }
+  return v
+})
+for (const [i, id] of [...JSON.stringify(front).matchAll(/"app":"(\w+)"/g)].entries()) if (!known.has(id[1])) console.log(`front.json: ${id[1]} is not in the catalogue`, i)
+writeFileSync('dist/catalog.json', JSON.stringify({ format: 1, front, apps: apps.map(out) }))
 console.log(`${apps.length} apps, ${readdirSync('dist', { recursive: true }).length} files`)

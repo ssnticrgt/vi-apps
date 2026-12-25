@@ -10,6 +10,7 @@ The catalogue of apps for **App Store VI**, a mod that adds apps to the phone in
 |---|---|
 | `apps/` | One folder for each app in the catalogue: its card, icon and screenshots |
 | Releases | The zips, exactly as they were checked |
+| `front/` | What the store in the game puts forward: `front.json` and its pictures |
 | `template/lucky_dice` | The example to start from |
 | `tools/check.mjs` | The check, the same on the site and in the robot. It never runs anything from a zip |
 | `tools/robot.mjs` | Answers submissions, and publishes one when a maintainer adds the label `approved` |

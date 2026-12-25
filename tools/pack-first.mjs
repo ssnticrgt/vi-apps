@@ -13,10 +13,10 @@ function card(id, at, change) {
   return [[at + 'app.json', new TextEncoder().encode(JSON.stringify(j, null, 2))], ...['icon.png', ...(j.screenshots ?? [])].map(p => [at + p, readFileSync(`${R}/${S}apps/${id}/${p}`)])]
 }
 const APPS = {
-  apple_music_vi: () => [...card('apple_music_vi', ''), ...under('plugins/AppleMusicVI.asi', 'files/plugins/AppleMusicVI.asi'), ...under('plugins/AppleMusicVI', 'files/plugins/AppleMusicVI'),
+  apple_music_vi: () => [...card('apple_music_vi', '', j => { j.description += '\nAfter you get it, once: close the game and run Setup Apple Music.exe in plugins\\AppleMusicVI to sign in.' }), ...under('plugins/AppleMusicVI.asi', 'files/plugins/AppleMusicVI.asi'), ...under('plugins/AppleMusicVI', 'files/plugins/AppleMusicVI'),
     ...under('plugins/scripts/spotify_phone', 'files/plugins/scripts/spotify_phone'), ...under('scripts/apple_music_vi', 'files/scripts/apple_music_vi'), ...under('scripts/apple_music_vi_shortcut.luau', 'files/scripts/apple_music_vi_shortcut.luau'), ...under('licenses/AppleMusicVI', 'licenses')],
   revolut: () => [...card('revolut', ''), ...under(S + 'packages/revolut', 'files/scripts')],
-  tocai: () => [...card('tocai', '', j => { j.description = j.description.replace('Before the first time, close', 'Before the first time, close') }), ...under(S + 'packages/tocai', 'files/scripts'), ...under('mods/tocai', 'files/mods/tocai'), ...under('licenses/Tocai', 'licenses')],
+  tocai: () => [...card('tocai', '', j => { j.description = j.description.replace('Before the first time, close', 'After you get it, once: close').replace('It needs internet.', 'It installs Python, yt-dlp, ffmpeg and Node.js.') }), ...under(S + 'packages/tocai', 'files/scripts'), ...under('mods/tocai', 'files/mods/tocai'), ...under('licenses/Tocai', 'licenses')],
   vc_network: () => [...card('vc_network', ''), ...under(S + 'packages/vc_network/VODKA', 'files'), ...under('mods/catalog', 'files/mods/catalog'), ...under('mods/pandamart.ini', 'files/mods/pandamart.ini'), ...under('licenses/VC Network', 'licenses'),
     ...readdirSync(`${R}/${S}apps`).filter(id => app(id).part_of === 'vc_network').flatMap(id => card(id, `apps/${id}/`))],
 }
@@ -29,5 +29,5 @@ for (const [id, make] of Object.entries(APPS)) {
   if (!r.ok) process.exit(1)
   const name = `${id}-${r.app.version.replace(/ /g, '-')}.zip`
   writeFileSync(`packages/${name}`, z)
-  await store('.', r, z, { owner: null, added: '2026-12-25', included: '0.2.0', zip: null, package: { name, size: z.length, sha256: sha(z) } })
+  await store('.', r, z, { owner: null, added: '2026-12-25', zip: { url: `https://github.com/ssnticrgt/vi-apps/releases/download/${name.slice(0, -4)}/${name}`, size: z.length, sha256: sha(z) } })
 }

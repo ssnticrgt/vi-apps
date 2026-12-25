@@ -49,6 +49,7 @@ export async function check(bytes, { trusted = false } = {}) {
       if (inner.size && r.parts.some(p => typeof p.mod?.phone_app !== 'string')) no('Each app in apps/ needs its own mod.phone_app.')
     }
     for (const n of files.keys()) {
+      if (n.length > 180 || n.split('/').some(p => !/^[A-Za-z0-9 ._\-()+,'&!]+$/.test(p) || /^[. ]/.test(p) || /^(con|prn|aux|nul|com\d|lpt\d) *(\.|$)/i.test(p))) no(`${n}: file names can only have plain letters, digits, spaces and . _ - ( ) + , ' & !`)
       if (n.startsWith('files/')) {
         const to = n.slice(6)
         if (!/^(scripts|mods|plugins)\//.test(to)) no(`${n}: files/ is the runner’s folder, so it can only have scripts, mods and plugins.`)

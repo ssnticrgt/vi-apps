@@ -1,12 +1,10 @@
 {
   "owner": null,
   "added": "2026-12-25",
-  "included": "0.2.0",
-  "zip": null,
-  "package": {
-    "name": "apple_music_vi-2.6.2.zip",
-    "size": 8296485,
-    "sha256": "e9a091f4c600a677f178ae72eae4b387d29b08f8be5ee95d1b379ba1425cf9f7"
+  "zip": {
+    "url": "https://github.com/ssnticrgt/vi-apps/releases/download/apple_music_vi-2.6.2/apple_music_vi-2.6.2.zip",
+    "size": 8296536,
+    "sha256": "a70e354e3adbe6f429d785b64e97772dd104f9b1beea577e2d2e106eefbd8750"
   },
   "risk": "native"
 }

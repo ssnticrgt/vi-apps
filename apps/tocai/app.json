@@ -4,7 +4,7 @@
   "developer": "Valenza.dev",
   "category": "Music",
   "version": "1.1.0",
-  "description": "Search a song or paste a link and it plays on the phone. In a car it moves to the car’s Bluetooth, and Lucia and Jason each have their own library.\nBefore the first time, close the game and run Setup Tocai.bat in mods\\tocai. It needs internet. The app is in Portuguese.",
+  "description": "Search a song or paste a link and it plays on the phone. In a car it moves to the car’s Bluetooth, and Lucia and Jason each have their own library.\nAfter you get it, once: close the game and run Setup Tocai.bat in mods\\tocai. It installs Python, yt-dlp, ffmpeg and Node.js. The app is in Portuguese.",
   "whats_new": "Realistic sound, car Bluetooth, headphones, queue and playlists.\nWith the phone away: F5 previous, F6 pause, F7 next, F8 car windows.",
   "updated": "Dec 2026",
   "link": "https://gta6-mods.fr/en/spotify-tocai-music-player-for-the-in-game-phone/",
