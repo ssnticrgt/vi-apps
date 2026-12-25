@@ -1,4 +1,4 @@
-// A zip: looked at here, then its store page to go over, then sent with what the page says written into it.
+// A zip: looked at here, then its store page to write, then sent. The page is kept on the site; the zip only has the app.
 import { put } from '@vercel/blob/client'
 import { check, newer, RISK } from '../tools/check.mjs'
 import { readZip, writeZip } from '../tools/zip.mjs'
@@ -6,7 +6,7 @@ import { post, me, own, fill } from '/app.js'
 const $ = i => document.getElementById(i), drop = $('drop'), zip = $('zip'), out = $('result'), form = $('sendit'), wrong = $('wrong'), bar = $('bar'), val = form.elements
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n }
 const list = (title, v) => { const s = el('div'); s.append(el('h3', title)); const u = el('ul'); for (const t of v) u.append(el('li', t)); s.append(u); return s }
-const LABELS = { name: 'Name', subtitle: 'Subtitle', developer: 'Maker', category: 'Category', kind: 'App or game', description: 'Description', link: 'Its page elsewhere', icon: 'Icon', shots: 'Screenshots' }, WORDS = ['name', 'subtitle', 'category', 'kind', 'description', 'link', 'developer']
+const WORDS = ['name', 'subtitle', 'category', 'kind', 'description', 'link', 'developer'], PAGE = [...WORDS, 'icon', 'shots', 'cover', 'videos']
 let turn = 0, now = null // { id, bytes, files, json, said }
 const step = n => { [...$('track').children].forEach((l, i) => i === n ? l.setAttribute('aria-current', 'step') : l.removeAttribute('aria-current')); $('one').hidden = n > 0; $('two').hidden = n !== 1; if ($('next')) $('next').hidden = n > 0 }
 function result(title, r) {
@@ -29,31 +29,22 @@ async function look(file) {
   if (k.waits) return stop([`Version ${k.waits} is still waiting to be looked at. Take it back in Versions first if you want to send another.`])
   if (k.live && !newer(r.app.version, k.live)) return stop([`Version ${k.live} is in the store already. Give this one a higher version in app.json.`])
   const files = await readZip(bytes), json = JSON.parse(new TextDecoder().decode(await files.get(`${r.id}/app.json`).read()).replace(/^\ufeff/, '')), pic = async p => { const b = await files.get(`${r.id}/${p}`).read(), n = await named(b); if (!own.has(n)) own.set(n, URL.createObjectURL(new Blob([b], { type: 'image/png' }))); return n }
-  // what this zip says itself; what it leaves out it has no opinion on
-  const said = { icon: await pic('icon.png') }; for (const w of WORDS) if (json[w]) said[w] = json[w]
-  if (json.screenshots?.length) { const l = []; for (const s of json.screenshots) l.push(await pic(s)); said.shots = JSON.stringify(l) }
+  // its icon, and what a zip from before had of its page: only to fill in a page that is not there yet
+  const said = { icon: await pic('icon.png') }; for (const w of WORDS) if (r.app[w]) said[w] = r.app[w]
+  if (r.app.screenshots) { const l = []; for (const s of r.app.screenshots) l.push(await pic(s)); said.shots = JSON.stringify(l) }
   if (mine !== turn) return
   now = { id: r.id, version: r.app.version, bytes, files, json, said }
-  const page = { developer: '', link: '', kind: 'app', videos: '', cover: '', shots: '[]', ...said, ...k.app }, rows = []
-  if (k.app) for (const f of Object.keys(LABELS)) if (said[f] !== undefined && said[f] !== k.app[f]) {
-    // changed in the zip since the last one, and not on the page: the zip is the newer of the two
-    const fresh = k.base && said[f] !== k.base[f], both = fresh && k.app[f] !== k.base[f]
-    if (fresh && !both) page[f] = said[f]
-    const l = el('li'), s = el('span', LABELS[f]), g = el('span', '', 'pick'); if (both) s.append(el('small', ' changed in both'))
-    for (const [t, v] of [['Page', k.app[f]], ['Zip', said[f]]]) { const b = el('button', t); b.type = 'button'; b.setAttribute('aria-pressed', String(page[f] === v)); b.setAttribute('aria-label', `${LABELS[f]}: keep what the ${t.toLowerCase()} says`); b.onclick = () => { for (const o of g.children) o.setAttribute('aria-pressed', String(o === b)); fill({ [f]: v }) }; g.append(b) }
-    l.append(s, g); rows.push(l)
-  }
-  $('differs').hidden = !rows.length; $('differs').querySelector('ul').replaceChildren(...rows)
-  $('intro').textContent = `${r.app.name} ${r.app.version} is fine${k.live ? `, and follows ${k.live}` : ''}. ${RISK[r.risk]} This is how it will show in the store: change what you like.`
-  fill({ ...page, notes: json.whats_new ?? '' })
+  const page = { developer: '', link: '', kind: 'app', category: '', videos: '', cover: '', shots: '[]', ...said, ...k.app }
+  if (k.base?.icon && k.base.icon !== said.icon) page.icon = said.icon // a new one came in this zip
+  $('intro').textContent = `${r.app.name} ${r.app.version} is fine${k.live ? `, and follows ${k.live}` : ''}. ${RISK[r.risk]} ${k.app ? 'Its store page stays as it is: change what you like.' : 'Now write its store page.'}`
+  fill({ ...page, notes: r.app.whats_new ?? '' })
   if (r.warnings.length) { const b = el('section', '', 'result warn'); b.append(list('Worth a look', r.warnings)); out.replaceChildren(b) } else out.replaceChildren()
   wrong.hidden = true; step(1); scrollTo(0, 0)
 }
-// The zip with what the page says in its app.json, and its icon. All the rest is as it came.
+// The zip as it is sent: no page in its app.json, and the icon the page has. All the rest is as it came.
 async function matched() {
-  const j = { ...now.json }, set = (k, v) => { if (v) j[k] = v; else delete j[k] }
-  for (const w of WORDS) set(w, val[w].value.trim())
-  set('whats_new', val.notes.value.trim())
+  const j = { id: now.id, ...now.json, name: val.name.value.trim() }
+  for (const w of [...WORDS.slice(1), 'screenshots', 'whats_new', 'updated', 'age', 'size_mb', '_help']) delete j[w]
   const change = new Map([[`${now.id}/app.json`, new TextEncoder().encode(JSON.stringify(j, null, 2) + '\n')]])
   if (val.icon.value !== now.said.icon) {
     const b = await fetch(own.get(val.icon.value) ?? '/' + val.icon.value).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('The icon is not there any more. Choose it again.'))), i = await createImageBitmap(new Blob([b]))
@@ -71,7 +62,6 @@ for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, e => { e.pre
 for (const t of ['dragleave', 'drop']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over') })
 drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) look(e.dataTransfer.files[0]) })
 $('another').addEventListener('click', () => { ++turn; now = null; out.replaceChildren(); step(0) })
-$('take').addEventListener('click', async () => { try { const a = el('a'); a.href = URL.createObjectURL(new Blob([await matched()], { type: 'application/zip' })); a.download = `${now.id}-${now.version.replace(/ /g, '-')}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000) } catch (x) { say(x.message) } })
 form.addEventListener('submit', async e => {
   e.preventDefault(); if (!now || form.dataset.busy) return
   const b = form.querySelector('.acts .go')
@@ -83,8 +73,8 @@ form.addEventListener('submit', async e => {
     if (t.token) url = (await put(t.path, body, { access: 'public', token: t.token, contentType: 'application/zip', onUploadProgress: p => bar.value = p.percentage * .95 })).url
     else url = (await fetch(t.put, { method: 'POST', body }).then(r => r.json())).url
     bar.removeAttribute('value')
-    const page = Object.fromEntries([...Object.keys(LABELS), 'cover', 'videos'].map(k => [k, val[k].value]))
-    const r = await post('submit', { url, notes: val.notes.value, page, base: now.said })
+    const page = Object.fromEntries(PAGE.map(k => [k, val[k].value]))
+    const r = await post('submit', { url, notes: val.notes.value, page, base: { icon: now.said.icon } })
     if (r.error) throw new Error(r.error)
     if (!r.ok) throw new Error(r.result.errors.join(' '))
     location.assign(r.to)

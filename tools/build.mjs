@@ -9,7 +9,7 @@ rmSync('dist', { recursive: true, force: true })
 mkdirSync('dist/front', { recursive: true })
 for (const f of ['app.js', 'link.js', 'style.css', 'img', 'font']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
 for (const f of ['submit', 'tryout']) await build({ entryPoints: [`site/${f}.js`], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: `dist/${f}.js`, logLevel: 'error' })
-for (const n of [1, 2, 3]) cpSync(`template/my_app/shot${n}.png`, `dist/img/template${n}.png`)
+for (const n of [1, 2, 3]) cpSync(`template/shot${n}.png`, `dist/img/template${n}.png`)
 for (const [f, b] of frontPage().pictures) writeFileSync(`dist/${f}`, b)
 const page = (path, title, about, body, more = '') => writeFileSync(`dist${path}.html`, make(path, title, about, body).replace('</head>', more + '</head>'))
 
@@ -49,22 +49,20 @@ page('/guide', 'Make an app', 'Everything you need to make an app for the phone 
 <div class="shots">${[1, 2].map(n => `<img src="/img/template${n}.png" alt="The template, ${['its list', 'its game'][n - 1]}" width="384" height="768">`).join('')}</div></section>
 <section id="steps"><h2>Step by step</h2><p>You need GTA VI on PC with VODKA and VISE, App Store VI ${e(site.store)} or newer, and a text editor.</p>
 <ol class="flow">
-<li><h3>Name your folder</h3><p>Unpack the template and rename <code>my_app</code> in small letters, digits and <code>_</code>. That name is yours for good.</p>
+<li><h3>Name your folder</h3><p>Unpack the template and rename <code>my_app</code> in small letters, digits and <code>_</code>. That name is its <code>id</code>: put the same one in <code>app.json</code>. It ties the app to its page here, so it never changes.</p>
 <pre>dice_app
-  app.json    what the store shows
+  app.json    its id, name and version
   app.luau    the app
   icon.png    256 x 256, corners rounded
-  tile.png    256 x 256, round, for the home screen
-  shot1.png   384 x 768, up to 8 of them</pre></li>
-<li><h3>Make it yours</h3><p>Open <code>app.luau</code> and start with the part “CHANGE THIS”. It has a list, a small game and settings, each on its own tab: delete what you do not need. Then write your words in <code>app.json</code> and change the pictures.</p><p>Want help? Give an AI <a href="/ask-ai.txt">this text</a> and say what you want at the end.</p></li>
+  tile.png    256 x 256, round, for the home screen</pre></li>
+<li><h3>Make it yours</h3><p>Open <code>app.luau</code> and start with the part “CHANGE THIS”. It has a list, a small game and settings, each on its own tab: delete what you do not need. Then put its name in <code>app.json</code> and change the icon.</p><p>Want help? Give an AI <a href="/ask-ai.txt">this text</a> and say what you want at the end.</p></li>
 <li><h3>Try it on your phone in the game</h3><p>${site.soon ? `From App Store VI ${e(site.soon)}, which is not out yet: ` : ''}<a href="/link">connect your game</a>, turn on Receive My Test Apps in it, and drop the zip on <a href="/dashboard/test">Test on my phone</a>. If the app stops, that page says why. Without it, put the folder in <code>VODKA\\scripts\\app_store_vi\\apps</code> and start the game; <code>print</code> and errors go to <code>VODKA\\vise.log</code>.</p></li>
-<li><h3>Zip the folder and upload it</h3><p>Right-click it, Compress to ZIP file. In <a href="/dashboard/apps">My apps</a>, press Upload a new app. If something is missing it says what, and you see the store page before it is sent.</p></li>
+<li><h3>Zip the folder and upload it</h3><p>Right-click it, Compress to ZIP file. In <a href="/dashboard/apps">My apps</a>, press Upload a new app. If something is missing it says what. Then you write its store page: description, category, banner, screenshots, videos and links. You can change it later without uploading again.</p></li>
 <li><h3>Someone looks at it</h3><p>Then it is in the store, on the site and in the game. For a new version, raise <code>version</code> and upload it in the same place.</p></li>
 </ol></section>
-<section id="json"><h2>app.json</h2><p>What the store shows. The template’s has these same notes inside, under <code>_help</code>.</p>
+<section id="json"><h2>app.json</h2><p>Four lines. All that the store shows besides them is written on the site, on the app’s store page. An app you are only trying has no page, so the phone marks it Private.</p>
 <pre>${e(JSON.stringify(json, null, 2))}</pre>
-${spec([['name', 'Up to 40 letters', 1], ['subtitle', 'What it does, up to 60', 1], ['category', `One of these, written the same${opts(KINDS)}`, 1], ['version', `Higher each time you upload${opts(['1.0', '1.2.1', '0.3 beta'])}`, 1], ['description', '20 to 1500 letters. <code>\\n</code> starts a new line', 1],
-  ['kind', `<code>app</code> if you leave it out${opts(['app', 'game'])}`, 0], ['restart', `<code>true</code> if the game has to start again before your app works. The store says so and offers to do it${opts(['true', 'false'])}`, 0], ['developer', 'Who it is by. Leave it out to use the name of your account', 0], ['whats_new', 'What changed in this version, up to 800', 0], ['screenshots', 'The names of up to 8 PNG pictures in the folder', 0], ['link', 'Your mod’s page, starting with https://', 0]])}</section>
+${spec([['id', 'The name of the folder. It never changes', 1], ['name', 'Up to 40 letters. It is under the icon on the home screen', 1], ['version', `Higher each time you upload${opts(['1.0', '1.2.1', '0.3 beta'])}`, 1], ['restart', `<code>true</code> if the game has to start again before your app works. The store says so and offers to do it${opts(['true', 'false'])}`, 0]])}</section>
 <section id="phone"><h2>What an app can do</h2><p><code>app.luau</code> returns a table with <code>draw()</code>, called every frame. <code>key(k)</code> and <code>update(dt)</code> are optional.</p>
 <p>The screen is 512 wide and 1024 high. Colours are <code>rrggbb</code>, or <code>rrggbbaa</code> to see through them.</p>
 <h3>Shapes and pictures</h3>${spec([['phone.rect(x, y, w, h, colour, round)', 'A box, with round corners if you like'], ['phone.outline(x, y, w, h, colour, round, thick)', 'Only its edge'], ['phone.circle(x, y, r, colour)', 'A circle'], ['phone.line(x1, y1, x2, y2, colour, thick)', 'A line'], ['phone.arc(x, y, r, from, to, colour, thick)', 'Part of a ring; 0 to 1 is all the way round'], ['phone.image(file, x, y, w, h, alpha)', 'A PNG from your folder']])}

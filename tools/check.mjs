@@ -36,6 +36,7 @@ export async function check(bytes, { trusted = false, test = false } = {}) {
     const files = new Map([...all].map(([n, f]) => [n.slice(r.id.length + 1), f]))
     r.files = [...files].map(([name, f]) => ({ name, size: f.size }))
     r.app = await one(files, '', no, hm)
+    if (r.app?.id !== undefined && r.app.id !== r.id) no(`app.json: "id" is “${String(r.app.id).slice(0, 40)}” and the folder is ${r.id}. They have to be the same.`)
     const inner = new Set([...files.keys()].filter(n => /^apps\/[^/]+\//.test(n)).map(n => n.split('/')[1]))
     for (const id of inner) {
       if (!goodId(id)) { no(`apps/${id}: small letters, digits and _ only.`); continue }
@@ -78,19 +79,14 @@ export async function check(bytes, { trusted = false, test = false } = {}) {
     try { j = JSON.parse(new TextDecoder().decode(await f.read()).replace(/^\ufeff/, '')) } catch (e) { no(`${at}app.json cannot be read: ${e.message}. Look for a comma or a quote that is missing or left over.`); return null }
     if (!j || typeof j !== 'object' || Array.isArray(j)) { no(`${at}app.json has to start with { and end with }.`); return null }
     for (const [k, [most, what]] of Object.entries(FIELDS)) {
+      if (!at && k !== 'name') continue // the rest of its page is written on the site
       if (typeof j[k] !== 'string' || !j[k].trim()) no(`${at}app.json: "${k}" is missing. Put ${what}.`)
       else if (j[k].length > most) no(`${at}app.json: "${k}" is longer than ${most} letters.`)
     }
-    if (j.developer !== undefined && (typeof j.developer !== 'string' || j.developer.length > 60)) no(`${at}app.json: "developer" is up to 60 letters. Leave it out to use the name of your account.`)
-    if (!KINDS.includes(j.category)) no(`${at}app.json: "category" ${typeof j.category === 'string' && j.category.trim() ? `is “${j.category.slice(0, 40)}”, which is not one of them` : 'is missing'}. Put one of these: ${KINDS.join(', ')}.`)
+    if (at) page()
     if (j.restart !== undefined && typeof j.restart !== 'boolean') no(`${at}app.json: "restart" is true or false, without quotes.`)
     if (j.version === undefined) no(`${at}app.json: "version" is missing. Put "1.0" for the first one.`)
     else if (!goodVersion(j.version)) no(`${at}app.json: "version" must look like "1.0" or "1.2.1 beta".`)
-    if (typeof j.description !== 'string' || j.description.trim().length < 20) no(`${at}app.json: "description" is ${j.description === undefined ? 'missing' : 'too short'}. Say what your app does, in 20 letters or more.`)
-    else if (j.description.length > 1500) no(`${at}app.json: "description" is longer than 1500 letters.`)
-    if (j.whats_new !== undefined && (typeof j.whats_new !== 'string' || j.whats_new.length > 800)) no(`${at}app.json: "whats_new" is not right.`)
-    if (j.kind !== undefined && !['app', 'game'].includes(j.kind)) no(`${at}app.json: "kind" is "app" or "game".`)
-    if (j.link !== undefined && j.link !== '' && !(typeof j.link === 'string' && address(j.link))) no(`${at}app.json: "link" must be a plain https:// address.`)
     const size = async (n, w, h, must) => {
       const f = files.get(at + n)
       if (!f) { if (must) no(`${at}${n} is missing.`); return !must }
@@ -101,12 +97,33 @@ export async function check(bytes, { trusted = false, test = false } = {}) {
     }
     await size('icon.png', 256, 256, true)
     await size('tile.png', 256, 256, files.has(at + 'app.luau'))
-    const shots = j.screenshots ?? []
+    if (!at) {
+      // zips from before the page was written on the site have it in here: it fills in the page, where it can be used
+      const text = (k, n) => { if (typeof j[k] !== 'string' || j[k].length > n) delete j[k] }
+      for (const [k, n] of [['subtitle', 60], ['developer', 60], ['category', 30], ['description', 1500], ['whats_new', 800], ['link', 300]]) text(k, n)
+      if (!KINDS.includes(j.category)) delete j.category
+      if (j.link && !address(j.link)) delete j.link
+      if (!['app', 'game'].includes(j.kind)) delete j.kind
+      const had = []
+      for (const s of Array.isArray(j.screenshots) ? j.screenshots.slice(0, 8) : []) { const f = typeof s === 'string' && /^[\w-]+\.png$/.test(s) && files.get(s), d = f && f.size < 8 << 20 && png(await f.read()); if (d && d[0] === 384 && d[1] === 768) had.push(s) }
+      if (had.length) j.screenshots = had; else delete j.screenshots
+    }
+    const shots = at ? j.screenshots ?? [] : []
     if (!Array.isArray(shots) || shots.length > 8 || shots.some(s => typeof s !== 'string' || !/^[\w-]+\.png$/.test(s))) no(`${at}app.json: "screenshots" is a list of up to 8 PNG names.`)
-    else { for (const s of shots) await size(s, 384, 768, true); if (!shots.length && !at) hm('There are no screenshots. Apps with some get opened more.') }
+    else { for (const s of shots) await size(s, 384, 768, true) }
     const out = {}
-    for (const k of ['name', 'subtitle', 'developer', 'category', 'kind', 'version', 'age', 'description', 'whats_new', 'updated', 'link', 'screenshots', 'restart', 'mod']) if (j[k] !== undefined) out[k] = j[k]
+    for (const k of ['id', 'name', 'subtitle', 'developer', 'category', 'kind', 'version', 'age', 'description', 'whats_new', 'updated', 'link', 'screenshots', 'restart', 'mod']) if (j[k] !== undefined) out[k] = j[k]
     return out
+
+    function page() { // an app inside another has its words here
+      if (j.developer !== undefined && (typeof j.developer !== 'string' || j.developer.length > 60)) no(`${at}app.json: "developer" is up to 60 letters. Leave it out to use the name of your account.`)
+      if (!KINDS.includes(j.category)) no(`${at}app.json: "category" ${typeof j.category === 'string' && j.category.trim() ? `is “${j.category.slice(0, 40)}”, which is not one of them` : 'is missing'}. Put one of these: ${KINDS.join(', ')}.`)
+      if (typeof j.description !== 'string' || j.description.trim().length < 20) no(`${at}app.json: "description" is ${j.description === undefined ? 'missing' : 'too short'}. Say what your app does, in 20 letters or more.`)
+      else if (j.description.length > 1500) no(`${at}app.json: "description" is longer than 1500 letters.`)
+      if (j.whats_new !== undefined && (typeof j.whats_new !== 'string' || j.whats_new.length > 800)) no(`${at}app.json: "whats_new" is not right.`)
+      if (j.kind !== undefined && !['app', 'game'].includes(j.kind)) no(`${at}app.json: "kind" is "app" or "game".`)
+      if (j.link !== undefined && j.link !== '' && !(typeof j.link === 'string' && address(j.link))) no(`${at}app.json: "link" must be a plain https:// address.`)
+    }
   }
 }
 export const RISK = {

@@ -4,14 +4,14 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { writeZip, readZip } from '../tools/zip.mjs'
 import { check, newer } from '../tools/check.mjs'
 import { serve } from '../tools/dev.mjs'
-import { youtube, KINDS } from '../lib/apps.mjs'
+import { youtube } from '../lib/apps.mjs'
 import { place, address, split } from '../lib/links.mjs'
 import { rich } from '../lib/page.mjs'
 import { ours } from '../lib/files.mjs'
 import { open } from '../lib/db.mjs'
 import { sha } from '../lib/auth.mjs'
 const T = 'template/my_app/', enc = s => new TextEncoder().encode(s)
-const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.name = 'Dice' }); return m }
+const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.id = 'dice_app'; j.name = 'Dice' }); return m }
 const run = async (change, o) => { const m = base(); change?.(m); return check(await writeZip([...m]), o) }
 const json = (m, f) => { const j = JSON.parse(new TextDecoder().decode(m.get('dice_app/app.json'))); f(j); m.set('dice_app/app.json', enc(JSON.stringify(j))) }
 const mod = m => { m.delete('dice_app/app.luau'); json(m, j => j.mod = { plugin: 'phone-kit.asi', phone_app: 'pk_dice_app' }); m.set('dice_app/files/scripts/phone_kit/apps/dice_app/app.js', enc('fetch("https://Example.com/x")')) }
@@ -25,9 +25,13 @@ test('what is missing or wrong is said', async () => {
   bad(await run(m => m.delete('dice_app/app.luau')), /no app\.luau/)
   bad(await run(m => m.delete('dice_app/app.json')), /app\.json is missing/)
   bad(await run(m => m.set('dice_app/app.json', enc('{"name": "x",}'))), /app\.json cannot be read/)
-  bad(await run(m => json(m, j => { delete j.name; j.version = 'one'; j.link = 'javascript:alert(1)'; j.screenshots = ['../x.png'] })), /name[^]*version[^]*link[^]*screenshots/)
-  bad(await run(m => json(m, j => { delete j.category; j.restart = 'yes'; delete j.version })), /"category" is missing\. Put one of these: Business, [^]*"restart" is true or false[^]*"version" is missing/)
-  bad(await run(m => json(m, j => j.category = 'Tools')), /“Tools”, which is not one of them/)
+  bad(await run(m => json(m, j => { delete j.name; j.version = 'one'; j.link = 'javascript:alert(1)'; j.screenshots = ['../x.png'] })), /name[^]*version/)
+  bad(await run(m => json(m, j => { j.restart = 'yes'; delete j.version })), /"restart" is true or false[^]*"version" is missing/)
+  bad(await run(m => json(m, j => j.id = 'other_app')), /"id" is “other_app” and the folder is dice_app/)
+  // the page is written on the site: what an older zip says of it is used where it can be, and never in the way
+  const old = await run(m => { m.set('dice_app/shot1.png', new Uint8Array(readFileSync('template/shot1.png'))); json(m, j => { delete j.id; Object.assign(j, { subtitle: 'Two of them', category: 'Tools', link: 'javascript:alert(1)', description: 7, screenshots: ['shot1.png', '../x.png', 'none.png'] }) }) })
+  assert.deepEqual([old.errors, old.app.subtitle, old.app.category, old.app.link, old.app.description, old.app.screenshots], [[], 'Two of them', undefined, undefined, undefined, ['shot1.png']])
+  bad(await run(m => { mod(m); json(m, j => j.mod = { list: 'mods/x.txt' }); m.set('dice_app/apps/one/app.json', enc('{"name":"One","version":"1.0","category":"Tools"}')) }), /apps\/one\/app\.json: "category" is “Tools”/)
   assert.ok((await run(m => json(m, j => { delete j.developer; delete j._help; delete j.kind; j.restart = true }))).ok)
   bad(await run(m => m.set('dice_app/icon.png', enc('no'))), /not a PNG/)
   bad(await run(m => m.set('loose.txt', enc('x'))), /one folder/)
@@ -67,10 +71,9 @@ test('links lead where they say', () => {
   assert.equal(split('https://u@evil.com/ hi').filter(x => x[1]).length, 0)
   const id = 'abc123'; assert.ok(ours(`https://${id}.public.blob.vercel-storage.com/waiting/x-1.zip`, id)); for (const u of ['https://other.public.blob.vercel-storage.com/waiting/x.zip', `https://${id}.public.blob.vercel-storage.com/waiting/../x.zip`, `https://${id}.public.blob.vercel-storage.com/x.zip`]) assert.ok(!ours(u, id)); assert.ok(!ours('https://.public.blob.vercel-storage.com/waiting/x.zip', ''))
 })
-test('the template names every category there is, and a zip can be changed in part', async () => {
-  assert.ok(JSON.parse(readFileSync(T + 'app.json', 'utf8'))._help.category.endsWith(KINDS.join(', ')))
+test('a zip can be changed in part', async () => {
   const a = await readZip(await writeZip([...base()])), b = await readZip(await writeZip([...a].map(([n, f]) => [n, n.endsWith('app.json') ? enc('{}') : f])))
-  assert.deepEqual([...b.keys()], [...a.keys()]); assert.equal(new TextDecoder().decode(await b.get('dice_app/app.json').read()), '{}'); assert.deepEqual(await b.get('dice_app/shot1.png').read(), await a.get('dice_app/shot1.png').read())
+  assert.deepEqual([...b.keys()], [...a.keys()]); assert.equal(new TextDecoder().decode(await b.get('dice_app/app.json').read()), '{}'); assert.deepEqual(await b.get('dice_app/tile.png').read(), await a.get('dice_app/tile.png').read())
 })
 
 // ---- the site itself, with a database in memory
@@ -86,7 +89,8 @@ const person = () => {
   p.see = async path => { const r = await fetch(at + path, { headers: { cookie }, redirect: 'manual' }); return { code: r.status, head: r.headers, text: await r.text() } }
   return p
 }
-const upload = async (p, change, notes, more) => { const t = await p('ticket'), m = base(); change?.(m); const { url } = await fetch(at + t.put, { method: 'POST', body: await writeZip([...m]) }).then(r => r.json()); return p('submit', { url, notes, ...more }) }
+const ICON = `apps/i/${sha(readFileSync(T + 'icon.png')).slice(0, 40)}.png`, PAGE = { name: 'Dice', subtitle: 'Two of them', category: 'Games', kind: 'game', description: 'Throw two dice on the phone.', icon: ICON, cover: '', shots: '[]' }
+const upload = async (p, change, notes, more = { page: PAGE }) => { const t = await p('ticket'), m = base(); change?.(m); const { url } = await fetch(at + t.put, { method: 'POST', body: await writeZip([...m]) }).then(r => r.json()); return p('submit', { url, notes, ...more }) }
 const robot = b => fetch(at + '/api/sync', { method: b ? 'POST' : 'GET', headers: { authorization: 'Bearer dev' }, body: b && JSON.stringify(b) }).then(r => r.json())
 const boss = person(), ana = person(), bob = person(), nobody = person()
 let code
@@ -128,6 +132,7 @@ test('an app from its maker to the game, and its next version', async () => {
   assert.ok((await upload(ana, m => m.delete('dice_app/icon.png'))).result.errors[0].includes('icon.png'))
   assert.ok((await ana('submit', { url: 'https://evil.com/x.zip' })).result.errors.length)
   assert.ok((await upload(ana, m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) })).result.errors.length)
+  assert.match((await upload(ana, null, '', {})).result.errors.join(), /Subtitle is empty[^]*description is too short[^]*Choose a kind/)
   assert.equal((await upload(ana, null, 'The first one')).ok, true)
   assert.match((await upload(ana, m => json(m, j => j.version = '1.1'))).result.errors[0], /still waiting/)
   assert.match((await upload(bob)).result.errors[0], /someone else/)
@@ -142,7 +147,7 @@ test('an app from its maker to the game, and its next version', async () => {
   const a = await has(); assert.deepEqual([a.version, a.zip.url, a.zip.sha256, a.whats_new, a.downloads, a.developer], ['1.0', url, v.sha256, 'The first one', 1234, 'Ana'])
   assert.equal((await fetch(`${at}/${a.icon}`)).headers.get('content-type'), 'image/png')
   assert.match((await upload(ana)).result.errors[0], /higher version/)
-  assert.equal((await upload(ana, m => json(m, j => j.version = '1.1'))).ok, true); assert.equal((await has()).version, '1.0')
+  assert.equal((await upload(ana, m => json(m, j => j.version = '1.1'), '', {})).ok, true); assert.equal((await has()).version, '1.0')
   const two = Number((await boss.see('/dashboard/review')).text.match(/name="id" value="(\d+)"/)[1])
   await boss('reject', { id: two, reason: 'It does not start' }); assert.match((await ana.see('/dashboard')).text, /It does not start/)
 })
@@ -153,6 +158,12 @@ test('a maker changes the page', async () => {
   const f = { app: 'dice_app', name: 'My "App"', subtitle: 'Now better', description: 'A description that is long enough.', category: 'Games', kind: 'game', icon: n, cover: '', shots: '[]', videos: 'https://youtu.be/dQw4w9WgXcQ', link: '' }
   assert.ok((await ana('edit', f)).ok); assert.equal((await bob('edit', f)).code, 403)
   for (const x of [{ icon: '../../x.png' }, { cover: n }, { shots: `["apps/i/${'0'.repeat(40)}.png"]` }, { videos: 'https://evil.com' }, { link: 'javascript:alert(1)' }, { name: '' }, { category: 'Nonsense' }]) assert.ok((await ana('edit', { ...f, ...x })).error, JSON.stringify(x))
+  // a screenshot of the whole game is wide, and its name says so; a wide one is no banner
+  const blank = (w, h) => { const b = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(17), Buffer.from('000000017445587400000000000000000049454e44ae426082', 'hex')]); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b }
+  const wide = (await up(blank(768, 432))).name, tall = (await up(blank(384, 768))).name, cover = (await up(blank(880, 496))).name; assert.match(wide, /^apps\/i\/[0-9a-f]{40}w\.png$/); assert.match(tall + cover, /^apps\/i\/[0-9a-f]{40}\.pngapps\/i\/[0-9a-f]{40}\.png$/); assert.ok((await up(blank(500, 500))).error)
+  assert.equal((await fetch(`${at}/${wide}`)).status, 200); assert.ok((await ana('edit', { ...f, cover: wide })).error); assert.ok((await ana('edit', { ...f, shots: JSON.stringify([cover]) })).error)
+  assert.ok((await ana('edit', { ...f, cover, shots: JSON.stringify([wide, tall]) })).ok); const w = (await fetch(at + '/catalog.json').then(r => r.json())).apps.find(a => a.id === 'dice_app'); assert.deepEqual([w.screenshots, w.cover], [[wide, tall], cover]); assert.match((await nobody.see('/app/dice_app')).text, /width="768" height="432"/)
+  assert.ok((await ana('edit', f)).ok)
   const t = (await nobody.see('/app/dice_app')).text; assert.ok(t.includes('Now better') && t.includes('My &#34;App&#34;') && t.includes('dQw4w9WgXcQ'))
   await boss('hide', { app: 'dice_app', hide: '1' }); assert.equal((await nobody.see('/app/dice_app')).code, 404); assert.equal((await ana('hide', { app: 'dice_app', hide: '' })).code, 403)
   await boss('hide', { app: 'dice_app', hide: '' }); await ana('hide', { app: 'dice_app', hide: '1' }); assert.ok((await ana('hide', { app: 'dice_app', hide: '' })).ok)
@@ -247,7 +258,7 @@ test('the dashboard: only one’s own, and what happens on the phone shows up', 
   const d = await open(); await d.q("delete from days"); await d.q("insert into days (app, day, n) values ('tocai', current_date - 3, 10), ('tocai', current_date - 1, 25)")
   const { daily } = await import('../lib/apps.mjs'), y = await daily(['tocai']); assert.equal(y.days.length, 30); assert.equal(y.days.reduce((n, d) => n + d.n, 0), 15); assert.equal(y.days.at(-2).n, 15)
   // whoever leaves takes what was not in the store along
-  assert.ok((await upload(eve, m => { for (const [k, v] of [...m]) { m.delete(k); m.set(k.replace(/^[^/]+/, 'eve_app'), v) } })).ok); assert.ok((await boss.see('/dashboard/review')).text.includes('eve_1'))
+  assert.ok((await upload(eve, m => { for (const [k, v] of [...m]) { m.delete(k); m.set(k.replace(/^[^/]+/, 'eve_app'), k.endsWith('app.json') ? enc('{"id":"eve_app","name":"Eve","version":"1.0"}') : v) } })).ok); assert.ok((await boss.see('/dashboard/review')).text.includes('eve_1'))
   const r = await boss('person', { name: 'eve_1', what: 'code' }); assert.ok(r.code); assert.ok((await person()('recover', { name: 'eve_1', code: r.code, pass: 'something new' })).ok)
   await eve('login', { name: 'eve_1', pass: 'something new' }); assert.ok((await eve('leave', { pass: 'something new' })).ok); assert.equal((await d.q("select 1 from apps where id = 'eve_app'")).length, 0)
 })

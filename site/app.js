@@ -88,17 +88,45 @@ me.then(m => {
   }
 })
 // ---- pictures: cut to the size the phone needs, here, then sent
-const SIZES = { icon: [256, 256], cover: [880, 496], shot: [384, 768] }
-async function picture(file, kind) {
-  const [w, h] = SIZES[kind]; let i
-  try { i = await createImageBitmap(file) } catch { throw new Error(`${file.name} is not a picture this browser can read.`) }
-  const c = document.createElement('canvas'), g = c.getContext('2d'), k = Math.max(w / i.width, h / i.height)
+const SIZES = { icon: [256, 256], cover: [880, 496], shot: [384, 768], wide: [768, 432] }, WIDE = /w\.png$/
+const raw = new Map() // name: { i, kind, at }, the whole picture and what of it shows, to choose again
+function cut(c, { i, kind, at }) {
+  const [w, h] = SIZES[kind], g = c.getContext('2d'), k = Math.max(w / i.width, h / i.height) * at.z, W = i.width * k, H = i.height * k
+  const put = (n, all, p) => Math.min(0, Math.max(n - all, n / 2 - p * all)), x = put(w, W, at.x), y = put(h, H, at.y)
+  at.x = (w / 2 - x) / W; at.y = (h / 2 - y) / H
   c.width = w; c.height = h; g.imageSmoothingQuality = 'high'
   if (kind === 'icon') { g.beginPath(); g.roundRect(0, 0, w, h, w * .23); g.clip() }
-  g.drawImage(i, (w - i.width * k) / 2, (h - i.height * k) / 2, i.width * k, i.height * k)
+  g.drawImage(i, x, y, W, H); return k
+}
+async function send(p) {
+  const c = document.createElement('canvas'); cut(c, p)
   const b = await new Promise(r => c.toBlob(r, 'image/png')), r = await fetch('/api/image', { method: 'POST', headers: { 'content-type': 'image/png' }, body: b }).then(r => r.json()).catch(() => ({ error: 'The picture could not be sent.' }))
   if (r.error) throw new Error(r.error)
-  return r.name
+  raw.set(r.name, p); return r.name
+}
+async function picture(file, kind) {
+  let i; try { i = await createImageBitmap(file) } catch { throw new Error(`${file.name} is not a picture this browser can read.`) }
+  return send({ i, kind: kind === 'shot' && i.width > i.height ? 'wide' : kind, at: { x: .5, y: .5, z: 1 } })
+}
+// What of a picture shows: moved by dragging or with the arrows. The new name, or null.
+function adjust(name) {
+  const was = raw.get(name), p = { ...was, at: { ...was.at } }, d = document.createElement('dialog'); d.className = 'crop'
+  d.innerHTML = `<h2>Choose what shows</h2><p class="dim">Drag the picture to move it.</p>${/shot|wide/.test(p.kind) ? '<div class="pick"><button type="button" data-k="shot">Upright</button><button type="button" data-k="wide">Wide</button></div>' : ''}<canvas tabindex="0" aria-label="The picture. The arrow keys move it"></canvas><label class="field"><span>Zoom</span><input type="range" min="1" max="4" step=".01"></label><p class="wrong" role="alert" hidden></p><p class="acts"><button type="button" class="go">Use it</button><button type="button" class="link">Cancel</button></p>`
+  const c = $('canvas', d), z = $('input', d), wrong = $('.wrong', d); let k = 1, from = null
+  const draw = () => { k = cut(c, p); for (const b of $$('[data-k]', d)) b.setAttribute('aria-pressed', String(b.dataset.k === p.kind)) }
+  const move = (x, y) => { p.at.x -= x / (p.i.width * k); p.at.y -= y / (p.i.height * k); draw() }
+  z.value = p.at.z; z.oninput = () => { p.at.z = +z.value; draw() }
+  for (const b of $$('[data-k]', d)) b.onclick = () => { p.kind = b.dataset.k; draw() }
+  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY] }
+  c.onpointermove = e => { if (!from) return; const s = c.width / c.getBoundingClientRect().width; move((e.clientX - from[0]) * s, (e.clientY - from[1]) * s); from = [e.clientX, e.clientY] }
+  c.onpointerup = c.onpointercancel = () => { from = null }
+  c.onkeydown = e => { const m = { ArrowLeft: [12, 0], ArrowRight: [-12, 0], ArrowUp: [0, 12], ArrowDown: [0, -12] }[e.key]; if (m) { e.preventDefault(); move(...m) } }
+  document.body.append(d); draw(); d.showModal()
+  return new Promise(done => {
+    let r = null
+    $('.go', d).onclick = async e => { e.target.disabled = true; wrong.hidden = true; try { r = await send(p); d.close() } catch (x) { wrong.textContent = x.message; wrong.hidden = false; e.target.disabled = false } }
+    $('.link', d).onclick = () => d.close(); d.onclose = () => { d.remove(); done(r) }
+  })
 }
 // ---- the page of an app being changed, and how it will look on the phone
 export const own = new Map() // pictures that are only in the zip so far: name, address
@@ -108,18 +136,18 @@ function paint() {
   const s = $('.screen'), v = n => editor.elements[n].value.trim(), put = (n, t) => $(`[data-v=${n}]`, s).textContent = t
   for (const n of ['icon', 'cover']) { const i = $(`[data-v=${n}]`, s); i.hidden = !v(n); if (v(n)) i.src = src(v(n)) }
   put('name', v('name') || 'Name'); put('subtitle', v('subtitle')); put('description', v('description')); put('developer', v('developer') || s.dataset.by); put('category', v('category'))
-  $('[data-v=shots]', s).replaceChildren(...list().map(n => { const i = new Image(); i.src = src(n); i.alt = ''; return i }))
+  $('[data-v=shots]', s).replaceChildren(...list().map(n => { const i = new Image(); i.src = src(n); i.alt = ''; if (WIDE.test(n)) i.className = 'wide'; return i }))
 }
 function shotList() {
   shots.replaceChildren(...list().map(n => {
-    const l = document.createElement('li'); l.dataset.name = n
-    l.innerHTML = '<img alt="Screenshot" width="96" height="192"><div><button type="button" class="link" data-move="-1" aria-label="Move left">←</button><button type="button" class="link" data-move="1" aria-label="Move right">→</button><button type="button" class="link" data-off>Remove</button></div>'
+    const l = document.createElement('li'); l.dataset.name = n; if (WIDE.test(n)) l.className = 'wide'
+    l.innerHTML = `<img alt="Screenshot">${raw.has(n) ? '<button type="button" class="link" data-adjust>Adjust</button>' : ''}<div><button type="button" class="link" data-move="-1" aria-label="Move left">←</button><button type="button" class="link" data-move="1" aria-label="Move right">→</button><button type="button" class="link" data-off>Remove</button></div>`
     $('img', l).src = src(n); return l
   })); paint()
 }
 export function fill(page) {
   for (const [k, v] of Object.entries(page)) if (editor.elements[k]) editor.elements[k].value = v
-  for (const p of $$('[data-pic]')) { const v = $('input[type=hidden]', p).value, i = $('img', p), off = $('[data-clear]', p); i.hidden = !v; if (v) i.src = src(v); if (off) off.hidden = !v }
+  for (const p of $$('[data-pic]')) { const v = $('input[type=hidden]', p).value, i = $('img', p), off = $('[data-clear]', p); i.hidden = !v; if (v) i.src = src(v); if (off) off.hidden = !v; $('[data-adjust]', p).hidden = !raw.has(v) }
   shotList()
 }
 if (editor) {
@@ -132,12 +160,15 @@ if (editor) {
       try { v.value = await picture(f, p.dataset.pic); fill({}); saved() } catch (x) { tell(x.message) }
       p.classList.remove('busy'); e.target.value = ''
     })
+    $('[data-adjust]', p).addEventListener('click', async () => { const n = await adjust(v.value); if (n) { v.value = n; fill({}); saved() } })
     $('[data-clear]', p)?.addEventListener('click', () => { v.value = ''; fill({}) })
   }
   const keep = l => { editor.elements.shots.value = JSON.stringify(l); shotList() }
-  shots.addEventListener('click', e => {
+  shots.addEventListener('click', async e => {
     const b = e.target.closest('button'), l = b?.closest('li'); if (!l) return
-    const all = list(), i = [...shots.children].indexOf(l), [n] = all.splice(i, 1)
+    const all = list(), i = [...shots.children].indexOf(l)
+    if ('adjust' in b.dataset) { const n = await adjust(l.dataset.name); if (n) { keep(list().map(o => o === l.dataset.name ? n : o)); saved() } return }
+    const [n] = all.splice(i, 1)
     if (!('off' in b.dataset)) all.splice(Math.max(0, i + Number(b.dataset.move)), 0, n)
     keep(all)
   })
