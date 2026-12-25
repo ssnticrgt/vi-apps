@@ -2,20 +2,21 @@
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, cpSync } from 'node:fs'
 import { build } from 'esbuild'
 import { writeZip } from './zip.mjs'
-import { site, e, page as make, form, field, area } from '../lib/page.mjs'
+import { site, soon, e, page as make, form, field, area } from '../lib/page.mjs'
 import { frontPage } from '../lib/apps.mjs'
 
 rmSync('dist', { recursive: true, force: true })
 mkdirSync('dist/front', { recursive: true })
-for (const f of ['app.js', 'style.css', 'img']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
-await build({ entryPoints: ['site/submit.js'], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: 'dist/submit.js', logLevel: 'error' })
+for (const f of ['app.js', 'link.js', 'style.css', 'img']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
+for (const f of ['submit', 'tryout']) await build({ entryPoints: [`site/${f}.js`], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: `dist/${f}.js`, logLevel: 'error' })
 for (const n of [1, 2, 3]) cpSync(`template/my_app/shot${n}.png`, `dist/img/template${n}.png`)
 for (const [f, b] of frontPage().pictures) writeFileSync(`dist/${f}`, b)
 const page = (path, title, about, body, more = '') => writeFileSync(`dist${path}.html`, make(path, title, about, body).replace('</head>', more + '</head>'))
 
 const NAME = 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required', NEW = 'type="password" autocomplete="new-password" minlength="8" maxlength="200" required'
-page('/login', 'Sign in', 'Sign in to rate, comment and send your apps.', `<h1>Sign in</h1><div class="small">${form('login', field('name', 'Name', NAME) + field('pass', 'Password', 'type="password" autocomplete="current-password" required'), 'Sign in')}<p>New here? <a href="/join">Make an account</a></p><p><a href="/recover">I forgot my password</a></p></div>`)
-page('/join', 'Make an account', 'A name and a password. No email.', `<h1>Make an account</h1><p class="lead">A name and a password, nothing else. Use it to rate and comment, and to send and look after your own apps.</p><div class="small">${form('join', field('name', 'Name', NAME + ' minlength="3" pattern="[A-Za-z0-9_]+"', '3 to 20 letters, digits or _. Everyone sees it.') + field('pass', 'Password', NEW, 'At least 8 characters. Not one you use elsewhere.'), 'Make my account')}<p>Have one? <a href="/login">Sign in</a></p></div>`)
+page('/login', 'Sign in', 'Sign in to rate, comment and send your apps.', `<h1>Sign in</h1><div class="small">${form('login', field('name', 'Name', NAME) + field('pass', 'Password', 'type="password" autocomplete="current-password" required'), 'Sign in')}<p><a class="go quiet" href="/link">Use my game instead</a></p><p>New here? <a href="/join">Make an account</a></p><p><a href="/recover">I forgot my password</a></p></div>`)
+page('/join', 'Make an account', 'A name and a password. No email.', `<h1>Make an account</h1><p class="lead">A name and a password, nothing else. Use it to rate and comment, and to send and look after your own apps.</p><div class="small"><p>Have App Store VI in your game? <a href="/link">Use it to sign in</a>, without a password.</p>${form('join', field('name', 'Name', NAME + ' minlength="3" pattern="[A-Za-z0-9_]+"', '3 to 20 letters, digits or _. Everyone sees it.') + field('pass', 'Password', NEW, 'At least 8 characters. Not one you use elsewhere.'), 'Make my account')}<p>Have one? <a href="/login">Sign in</a></p></div>`)
+page('/link', 'Connect your game', 'Sign in with your copy of the game.', `<h1>Connect your game</h1><p class="lead">In the game, open the App Store on the phone, then your picture at the top right, then <b>Sign In</b>. It shows a code: type it here.</p>${soon}<div class="small"><form id="link">${field('code', 'Code from the game', 'autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required placeholder="ABCD-2345"')}<div id="newname" hidden>${field('name', 'Choose a name', 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"', 'For your new account: 3 to 20 letters, digits or _. Have one already? <a href="/login?next=/link">Sign in first</a>.')}</div><p class="wrong" role="alert" hidden></p><button class="go">Go on</button></form><p class="note" id="wait" role="status" hidden>Now press <b>Yes</b> in the game.</p></div><p>Only type a code that is on <b>your own</b> phone in the game. Whoever sends you one wants to get into your account.</p>`, '<script type="module" src="/link.js"></script>\n')
 page('/recover', 'Back into your account', 'Use your recovery code.', `<h1>Back into your account</h1><p class="lead">Use the recovery code you got when you made it. Lost that too? Ask on <a href="${e(site.discord)}">Discord</a>.</p><div class="small">${form('recover', field('name', 'Name', NAME) + field('code', 'Recovery code', 'autocomplete="off" autocapitalize="characters" spellcheck="false" required') + field('pass', 'New password', NEW), 'Set the password')}</div>`)
 page('/submit', 'Send your app', 'Check your app here and send it.', `
 <h1>Send your app</h1>
@@ -70,8 +71,8 @@ page('/guide', 'Make an app', 'Everything you need to make an app for the phone 
   icon.png    256 x 256, corners rounded
   tile.png    256 x 256, round, for the home screen
   shot1.png   384 x 768, up to 8 of them</pre></li>
-<li><b>Try it.</b> Put the folder in <code>VODKA\\scripts\\app_store_vi\\apps</code> and start the game. It is in the App Store on the phone.</li>
-<li><b>Change it</b> until it is yours: start with the part “CHANGE THIS” of <code>app.luau</code>, then your name and your words in <code>app.json</code>, then the pictures. Delete the tabs you do not need. After a change to a file, close the app and open it again. A new folder or a change to <code>app.json</code> needs a new start of the game. If the app stops, <code>VODKA\\vise.log</code> says why, in lines that start with <code>AppStoreVI:</code>. <code>print</code> writes there too.</li>
+<li><b>Try it.</b> ${site.soon ? `With App Store VI ${e(site.soon)}, which is not out yet: ` : ''}<a href="/link">Connect your game</a>, turn on Receive My Test Apps in it, and drop the zip on <a href="/test">Test</a>: it opens on your phone. Or put the folder in <code>VODKA\\scripts\\app_store_vi\\apps</code> and start the game.</li>
+<li><b>Change it</b> until it is yours: start with the part “CHANGE THIS” of <code>app.luau</code>, then your name and your words in <code>app.json</code>, then the pictures. Delete the tabs you do not need. Send it to your phone after every change. If the app stops, the Test page says why, and so does <code>VODKA\\vise.log</code>, in lines that start with <code>AppStoreVI:</code>. <code>print</code> writes there too.</li>
 <li><b>Pack it.</b> Right-click the folder, Compress to ZIP file.</li>
 <li><b>Check and send it</b> on <a href="/submit">Send your app</a>.</li>
 </ol>
@@ -110,7 +111,7 @@ page('/guide', 'Make an app', 'Everything you need to make an app for the phone 
 <h2 id="rules">Rules</h2>
 <ul><li>Send only what you made, or what you have permission to share.</li><li>It must do what its page says, and nothing else.</li><li>No asking for passwords or payments, no downloading of programs, no hidden code.</li><li>Nothing sexual, hateful, or about real private people.</li><li>Up to 50 MB.</li><li>For story mode only.</li><li>We may turn an app down or take it off. If someone shared your work here, tell us on <a href="${e(site.discord)}">Discord</a> and it goes.</li></ul>
 <h2 id="accounts">Your account and your data</h2>
-<ul><li>We keep your name, your password in a form nobody can read back, and what you post: apps, ratings and comments. No email, no tracking, no ads.</li><li>One cookie keeps you signed in. Your network address is only kept scrambled, for up to a day, to stop floods.</li><li>Lost your password? The recovery code you got at the start sets a new one.</li><li>You can delete your account from its page. Your ratings and comments go with it.</li></ul>
+<ul><li>We keep your name, your password in a form nobody can read back, and what you post: apps, ratings and comments. No email, no tracking, no ads.</li><li>One cookie keeps you signed in. If you connect your game, we keep a scrambled key for it, and an app you send to your phone for up to two days. Your network address is only kept scrambled, for up to a day, to stop floods.</li><li>Lost your password? The recovery code you got at the start sets a new one.</li><li>You can delete your account from its page. Your ratings and comments go with it.</li></ul>
 </div>`)
 writeFileSync('dist/my_app.zip', await writeZip(readdirSync('template/my_app').map(f => [`my_app/${f}`, new Uint8Array(readFileSync(`template/my_app/${f}`))])))
 console.log(`${readdirSync('dist', { recursive: true }).length} files`)

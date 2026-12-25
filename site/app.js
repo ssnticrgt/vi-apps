@@ -10,12 +10,12 @@ export const post = async (what, data) => {
 const again = at => { const u = new URL(location); u.searchParams.set('now', Date.now()); u.hash = at ?? ''; location.replace(u) }
 { const u = new URL(location); if (u.searchParams.has('now')) { u.searchParams.delete('now'); history.replaceState(null, '', u) } }
 const tell = text => { let t = $('#toast'); if (!t) { t = document.createElement('p'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t) } t.textContent = text; t.hidden = false; clearTimeout(tell.t); tell.t = setTimeout(() => t.hidden = true, 5000) }
-function code(form, r) {
+export function recovery(form, r) {
   const box = document.createElement('div'); box.className = 'note code'
   box.innerHTML = '<h2>Your recovery code</h2><p>Write it down or take a picture. It is the only way back in if you forget your password, and it is not shown again.</p><p><output></output></p><p class="acts"><button type="button" class="go quiet">Copy</button><a class="go">I have it</a></p>'
   $('output', box).textContent = r.code; $('a', box).href = r.to
   $('button', box).onclick = async e => { try { await navigator.clipboard.writeText(r.code); e.target.textContent = 'Copied' } catch { getSelection().selectAllChildren($('output', box)) } }
-  form.replaceWith(box); box.tabIndex = -1; box.focus()
+  form.replaceWith(box); $("a", box).href = r.to; box.tabIndex = -1; box.focus()
 }
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-do]'); if (!f) return
@@ -28,7 +28,7 @@ document.addEventListener('submit', async e => {
   const r = await post(f.dataset.do, data)
   delete f.dataset.busy; b.disabled = false; b.textContent = was
   if (r.error) { wrong.textContent = r.error; wrong.hidden = false; return }
-  if (r.code) return code(f, r)
+  if (r.code) return recovery(f, r)
   if (r.said) { tell(r.said); $$('input[type=password]', f).forEach(i => i.value = ''); return }
   if (r.again) return again(r.at)
   if (r.to) location.assign(r.to)

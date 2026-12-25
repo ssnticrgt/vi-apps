@@ -6,6 +6,7 @@ import { check, newer } from '../tools/check.mjs'
 import { serve } from '../tools/dev.mjs'
 import { youtube } from '../lib/apps.mjs'
 import { open } from '../lib/db.mjs'
+import { sha } from '../lib/auth.mjs'
 const T = 'template/my_app/', enc = s => new TextEncoder().encode(s)
 const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.name = 'Dice'; j.developer = 'Ana' }); return m }
 const run = async (change, o) => { const m = base(); change?.(m); return check(await writeZip([...m]), o) }
@@ -151,4 +152,37 @@ test('a lost password, and leaving', async () => {
   assert.ok((await ana('login', { name: 'ana', pass: 'another one' })).ok); assert.equal((await ana('leave', { pass: 'wrong wrong' })).code, 403)
   assert.ok((await ana('leave', { pass: 'another one' })).ok); assert.equal((await nobody.see('/app/dice_app')).code, 200); assert.equal((await nobody.see('/u/ana')).code, 404)
   await boss('person', { name: 'bob', what: 'ban' }); assert.equal((await bob('about', { about: 'x' })).code, 401)
+})
+const game = (key = '') => { const h = { authorization: 'Bearer ' + (key || sha(String(Math.random())) ) }; const g = (w, d) => fetch(`${at}/api/game/${w}`, { method: 'POST', headers: h, body: JSON.stringify(d ?? {}) }).then(async r => ({ status: r.status, ...await r.json() })); g.zip = id => fetch(`${at}/api/game/zip/${id}`, { headers: h }); return g }
+test('a game makes an account, and nobody gets in with its code alone', async () => {
+  const g = game(), web = person(), other = person()
+  assert.equal((await g('comment', { app: 'tocai', body: 'hi' })).status, 401); assert.equal((await fetch(at + '/api/game/state', { method: 'POST', body: '{}' })).status, 403)
+  const { code: c } = await g('code'); assert.match(c, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/); assert.equal((await g('state')).wait, undefined)
+  assert.match((await web('link', { code: 'AAAA-AAAA' })).error, /not right/)
+  assert.equal((await web('link', { code: c.toLowerCase() })).ask, 'name'); assert.match((await web('link', { code: c, name: 'santicrgt' })).wrong, /taken/)
+  const { key } = await web('link', { code: c, name: 'Carla' }); assert.ok(key)
+  assert.match((await other('link', { code: c, name: 'thief' })).error, /used/)
+  assert.equal((await web('linked', { key })).wait, true); assert.equal((await web.see('/account')).code, 303)
+  const s = await g('state'); assert.deepEqual([s.wait, s.how], ['Carla', 'new'])
+  assert.equal((await g('answer', { yes: true, who: 'Someone' })).status, 400); assert.ok((await g('answer', { yes: true, who: 'Carla' })).ok)
+  const done = await web('linked', { key }); assert.ok(done.code); assert.equal((await web('linked', { key })).code, 400); assert.equal((await web.see('/account')).code, 200)
+  assert.ok((await web('password', { pass: 'a new password' })).said); assert.equal((await web('password', { pass: 'another password' })).code, 403)
+  // rating and commenting from the phone
+  assert.ok((await g('star', { app: 'tocai', n: 4 })).ok); assert.equal((await g('me', { app: 'tocai' })).star, 4)
+  assert.ok((await g('comment', { app: 'tocai', body: 'From the phone' })).ok)
+  const a = await fetch(at + '/api/app/tocai.json').then(r => r.json()); assert.deepEqual([a.stars, a.votes, a.comments[0].body, a.comments[0].by, a.versions[0].version], [4, 1, 'From the phone', 'Carla', '1.1.0'])
+  // a browser comes in with the game; saying no leaves it out
+  let x = await g('code'), k = await other('link', { code: x.code }); assert.equal((await g('state')).how, 'browser'); await g('answer', { yes: false, who: 'Carla' }); assert.ok((await other('linked', { key: k.key })).error)
+  x = await g('code'); k = await other('link', { code: x.code }); await g('answer', { yes: true, who: 'Carla' }); assert.equal((await other('linked', { key: k.key })).to, '/account'); assert.equal(JSON.parse((await other.see('/api/me')).text).name, 'carla')
+  // the one who runs the site needs the password
+  const b = game(), y = await b('code'), bk = await boss('link', { code: y.code }); assert.equal((await b('state')).how, 'connect'); await b('answer', { yes: true, who: 'santicrgt' }); assert.ok((await boss('linked', { key: bk.key })).ok)
+  assert.match((await person()('link', { code: (await b('code')).code })).error, /password/)
+  // an app for the maker's own phone
+  const send = async (p, m) => p('test', null, { type: 'application/zip', raw: await writeZip([...m]) }), box = (await g('state')).box, n = () => fetch(`${at}/api/box/${box}`).then(r => r.json()).then(r => r.n)
+  assert.equal(await n(), 0); const tpl = new Map(readdirSync(T).map(f => [`my_app/${f}`, new Uint8Array(readFileSync(T + f))]))
+  assert.ok((await send(web, tpl)).ok, 'the template as it is may be tried'); const t = (await g('tests')).tests[0]; assert.equal(await n(), t.id); assert.deepEqual([t.app, t.risk], ['my_app', 'safe'])
+  const z = new Uint8Array(await (await g.zip(t.id)).arrayBuffer()); assert.equal(sha(z), t.sha256); assert.equal((await b.zip(t.id)).status, 404)
+  await g('took', { id: t.id, status: 'failed', why: 'line 3' }); assert.equal((await web('tests')).tests[0].why, 'line 3'); assert.equal(await n(), 0)
+  assert.equal((await send(web, new Map([['x.txt', enc('x')]]))).ok, false); assert.ok((await send(boss, tpl)).ok); assert.equal((await g('tests')).tests.length, 0)
+  assert.equal((await g('leave')).ok, true); assert.equal((await g('star', { app: 'tocai', n: 1 })).status, 401)
 })
