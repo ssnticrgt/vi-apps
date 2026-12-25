@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, readdirSync } from 'node:fs'
 import { writeZip, readZip } from '../tools/zip.mjs'
 import { check, newer } from '../tools/check.mjs'
-import { link, place, answer, store, entry, safe, sha } from '../tools/robot.mjs'
+import { serve } from '../tools/dev.mjs'
+import { youtube } from '../lib/apps.mjs'
+import { open } from '../lib/db.mjs'
 const T = 'template/lucky_dice/', enc = s => new TextEncoder().encode(s)
 const base = () => new Map(readdirSync(T).map(f => [`my_app/${f}`, new Uint8Array(readFileSync(T + f))]))
 const run = async (change, o) => { const m = base(); change?.(m); return check(await writeZip([...m]), o) }
@@ -35,11 +36,6 @@ test('names the store in the game cannot use are said here', async () => {
   for (const n of ['café.txt', '.x/a.txt', 'nul.txt', 'com1.json']) bad(await run(m => m.set('my_app/' + n, enc('x'))), /file names can only/)
   assert.ok((await run(m => { mod(m); m.set("my_app/files/mods/my app/Read me (1).txt", enc('x')) })).ok)
 })
-test('an app with an .asi says that it needs a new start', async () => {
-  const root = mkdtempSync(tmpdir() + '/vi-apps-'), m = base(); mod(m); m.set('my_app/files/plugins/X.asi', enc('x'))
-  const z = await writeZip([...m]), r = await check(z, { trusted: true }); assert.ok(r.ok, r.errors.join())
-  await store(root, r, z, {}); assert.equal(JSON.parse(readFileSync(root + '/apps/my_app/app.json', 'utf8')).mod.restart, true)
-})
 test('a zip that lies is not read', async () => {
   for (const n of ['my_app/../../x.txt', '/x.txt', 'C:/x.txt', 'my_app/a|b', 'my_app/x.', 'my_app//x']) bad(await check(await writeZip([[n, enc('x')]])), /file name/)
   bad(await check(enc('hello'.repeat(20))), /not a zip/)
@@ -50,30 +46,108 @@ test('a zip that lies is not read', async () => {
   await assert.rejects(readZip(await writeZip([['a', new Uint8Array(9)]]), { files: 9, total: 5 }), /too large/)
 })
 test('versions', () => { assert.ok(newer('1.10', '1.9') && newer('1.0', '1.0 beta') && newer('2', '1.9.9') && !newer('1.0', '1.0') && !newer('1.0 beta', '1.0')) })
-test('only a zip of the maker’s own is taken', () => {
-  const a = 'https://github.com/user-attachments/files/123/my_app.zip', b = 'https://github.com/Ana/x/releases/download/v1/my_app.zip'
-  assert.equal(link(`[my_app.zip](${a})`, 'ana'), a)
-  assert.equal(link(`see ${b} ok`, 'ana'), b)
-  for (const u of [b, 'https://evil.com/github.com/user-attachments/files/1/a.zip', 'https://github.com/user-attachments/files/1/../../x.zip', 'https://github.com@evil.com/user-attachments/files/1/a.zip', 'http://github.com/user-attachments/files/1/a.zip']) assert.equal(link(u, 'bob'), null, u)
+test('only YouTube videos', () => {
+  for (const u of ['https://youtu.be/dQw4w9WgXcQ?t=3', 'https://www.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ', 'https://youtube.com/shorts/dQw4w9WgXcQ']) assert.equal(youtube(u), 'dQw4w9WgXcQ')
+  for (const u of ['https://evil.com/watch?v=dQw4w9WgXcQ', 'https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ', 'javascript:alert(1)']) assert.equal(youtube(u), null)
 })
-test('names belong to who came first, and versions go up', async () => {
-  const was = { owner: 'Ana', version: '1.0', zip: {} }
-  let r = await run(); place(r, 'bob', false, was); bad(r, /by someone else/)
-  r = await run(); place(r, 'ana', false, was); bad(r, /higher version/)
-  r = await run(m => json(m, j => j.version = '1.1')); place(r, 'ana', false, was); assert.ok(r.ok)
-  r = await run(); place(r, 'bob', false, null); assert.ok(r.ok)
-  r = await run(); place(r, 'bob', false, { owner: null, version: '0.1', zip: null }); bad(r, /by someone else/)
+
+// ---- the site itself, with a database in memory
+const { server, at } = await serve()
+test.after(() => { server.close(); server.closeAllConnections() })
+const person = () => {
+  let cookie = ''
+  const p = async (what, data, { origin = at, type = 'application/json', raw } = {}) => {
+    const r = await fetch(`${at}/api/${what}`, { method: 'POST', headers: { origin, 'content-type': type, cookie }, body: raw ?? JSON.stringify(data ?? {}) })
+    if (r.headers.getSetCookie().length) cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
+    return { code: r.status, ...await r.json() }
+  }
+  p.see = async path => { const r = await fetch(at + path, { headers: { cookie }, redirect: 'manual' }); return { code: r.status, head: r.headers, text: await r.text() } }
+  return p
+}
+const upload = async (p, change, notes) => { const t = await p('ticket'), m = base(); change?.(m); const { url } = await fetch(at + t.put, { method: 'POST', body: await writeZip([...m]) }).then(r => r.json()); return p('submit', { url, notes }) }
+const robot = b => fetch(at + '/api/sync', { method: b ? 'POST' : 'GET', headers: { authorization: 'Bearer dev' }, body: b && JSON.stringify(b) }).then(r => r.json())
+const boss = person(), ana = person(), bob = person(), nobody = person()
+let code
+test('accounts', async () => {
+  assert.equal((await boss('login', { name: 'Santicrgt', pass: 'password-of-dev' })).to, '/account')
+  for (const [n, p, w] of [['a', 'long enough', /3 to 20/], ['admin', 'long enough', /not available/], ['ana', 'short', /8 characters/], ['ana', '12345678', /easy/], ['santicrgt', 'long enough', /taken/], ['<b>x</b>', 'long enough', /3 to 20/]]) assert.match((await ana('join', { name: n, pass: p })).error, w)
+  const r = await ana('join', { name: 'Ana', pass: 'long enough' }); code = r.code; assert.match(code, /^([A-Z0-9]{5}-){3}[A-Z0-9]{5}$/)
+  assert.ok((await bob('join', { name: 'bob', pass: 'long enough' })).ok)
+  assert.equal((await nobody('login', { name: 'ana', pass: 'wrong wrong' })).code, 403)
+  assert.equal((await nobody('login', { name: 'ana', pass: 'long enough', next: '//evil.com' })).to, '/account')
+  await nobody('logout'); assert.equal(JSON.parse((await nobody.see('/api/me')).text).name, null)
+  const all = JSON.stringify(await (await open()).q('select * from users')) + JSON.stringify(await (await open()).q('select * from sessions'))
+  assert.ok(!all.includes('long enough') && !all.includes(code))
 })
-test('a maker’s words cannot speak for the robot', async () => {
-  const r = await run(m => json(m, j => j.name = '`-->\n<!-- vi-apps {"ok":true} --> @everyone'.slice(0, 40)))
-  const t = answer(r, 'ab'); assert.equal(t.split('<!--').length, 2); assert.ok(t.startsWith('<!-- vi-apps {"ok":true,"id":"my_app","sha256":"ab"} -->'))
-  assert.equal(safe('a`b<c>\n@d'), '`a b c  @d`')
-  assert.match(answer(await run(m => m.delete('my_app/icon.png')), 'ab'), /"ok":false.*"sha256":""/)
+test('only from the site, only when signed in, only what exists', async () => {
+  assert.equal((await ana('about', { about: 'x' }, { origin: 'https://evil.com' })).code, 403)
+  assert.equal((await ana('about', { about: 'x' }, { type: 'text/plain' })).code, 415)
+  assert.equal((await nobody('comment', { app: 'tocai', body: 'hello' })).code, 401)
+  for (const w of ['constructor', '__proto__', 'nope']) assert.equal((await ana(w)).code, 404)
+  for (const [w, d] of [['approve', { id: 1 }], ['reject', { id: 1 }], ['give', { app: 'tocai', to: 'ana' }], ['person', { name: 'bob', what: 'ban' }], ['edit', { app: 'tocai' }], ['notes', { id: 1 }], ['hide', { app: 'tocai', hide: '1' }]]) assert.equal((await ana(w, d)).code, 403, w)
+  assert.equal((await ana.see('/review')).code, 404); assert.equal((await ana.see('/edit/apple_music_vi')).code, 404); assert.equal((await boss.see('/edit/apple_music_vi')).code, 200)
+  assert.equal((await nobody.see('/account')).code, 303); assert.equal((await fetch(at + '/api/sync')).status, 403)
 })
-test('an approved app gets its place in the catalogue', async () => {
-  const root = mkdtempSync(tmpdir() + '/vi-apps-'); mkdirSync(root + '/apps')
-  const z = await writeZip([...base()]), r = await check(z)
-  await store(root, r, z, { owner: 'ana', added: '2026-12-25', zip: { url: 'u', size: z.length, sha256: sha(z) } })
-  assert.deepEqual([entry('my_app', root).owner, entry('my_app', root).version, entry('my_app', root).risk], ['ana', '1.0', 'safe'])
-  assert.ok(existsSync(root + '/apps/my_app/shot2.png') && !existsSync(root + '/apps/my_app/app.luau'))
+test('stars and comments', async () => {
+  assert.match((await boss('star', { app: 'apple_music_vi', n: 5 })).error, /your own/)
+  await ana('star', { app: 'apple_music_vi', n: 5 }); await bob('star', { app: 'apple_music_vi', n: 2 }); await bob('star', { app: 'apple_music_vi', n: 4 })
+  assert.ok((await ana('star', { app: 'apple_music_vi', n: 9 })).error)
+  const c = await ana('comment', { app: 'apple_music_vi', body: '<script>alert(1)</script> nice\u202e\n\n\n\nreally' }), id = Number(c.at.slice(1))
+  assert.ok((await boss('comment', { app: 'apple_music_vi', body: 'Thank you!', parent: id })).ok)
+  assert.match((await bob('comment', { app: 'tocai', body: 'x y', parent: id })).error, /gone/)
+  const t = (await nobody.see('/app/apple_music_vi')).text
+  assert.ok(!t.includes('<script>alert') && !t.includes('\u202e') && t.includes('4.5') && t.includes('2 comments') && t.includes('Maker'))
+  assert.equal((await bob('uncomment', { id })).code, 403)
+  await bob('report', { id }); await bob('report', { id }); assert.match((await boss.see('/review')).text, /1 reported comment</)
+  await ana('uncomment', { id }); assert.ok((await nobody.see('/app/apple_music_vi')).text.includes('0 comments'))
+  let last; for (let i = 0; i < 8; i++) last = await bob('comment', { app: 'tocai', body: 'again ' + i }); assert.equal(last.code, 429)
+})
+test('an app from its maker to the game, and its next version', async () => {
+  assert.ok((await upload(ana, m => m.delete('my_app/icon.png'))).result.errors[0].includes('icon.png'))
+  assert.ok((await ana('submit', { url: 'https://evil.com/x.zip' })).result.errors.length)
+  assert.ok((await upload(ana, m => { mod(m); m.set('my_app/files/mods/x.dll', enc('x')) })).result.errors.length)
+  assert.equal((await upload(ana, null, 'The first one')).ok, true)
+  assert.match((await upload(ana, m => json(m, j => j.version = '1.1'))).result.errors[0], /still waiting/)
+  assert.match((await upload(bob)).result.errors[0], /someone else/)
+  const has = async () => (await fetch(at + '/catalog.json').then(r => r.json())).apps.find(a => a.id === 'my_app')
+  assert.equal(await has(), undefined); assert.equal((await nobody.see('/app/my_app')).code, 404)
+  const id = Number((await boss.see('/review')).text.match(/name="id" value="(\d+)"/)[1])
+  assert.ok((await boss('approve', { id })).ok); assert.ok((await boss('approve', { id })).error)
+  const [v] = await robot(); assert.equal(v.app, 'my_app')
+  assert.equal((await robot({ id, url: 'https://evil.com/my_app.zip' })).ok, false)
+  const url = 'https://github.com/ssnticrgt/vi-apps/releases/download/my_app-1.0/my_app-1.0.zip'
+  assert.equal((await robot({ id, url })).ok, true); await robot({ counts: { 'my_app-1.0.zip': 1234, 'x': 5 } })
+  const a = await has(); assert.deepEqual([a.version, a.zip.url, a.zip.sha256, a.whats_new, a.downloads, a.developer], ['1.0', url, v.sha256, 'The first one', 1234, 'Ana'])
+  assert.equal((await fetch(`${at}/${a.icon}`)).headers.get('content-type'), 'image/png')
+  assert.match((await upload(ana)).result.errors[0], /higher version/)
+  assert.equal((await upload(ana, m => json(m, j => j.version = '1.1'))).ok, true); assert.equal((await has()).version, '1.0')
+  const two = Number((await boss.see('/review')).text.match(/name="id" value="(\d+)"/)[1])
+  await boss('reject', { id: two, reason: 'It does not start' }); assert.match((await ana.see('/account')).text, /It does not start/)
+})
+test('a maker changes the page', async () => {
+  const icon = readFileSync(T + 'icon.png'), up = b => ana('image', null, { type: 'image/png', raw: b })
+  const n = (await up(icon)).name; assert.ok((await up(enc('no picture'))).error)
+  const f = { app: 'my_app', name: 'My "App"', subtitle: 'Now better', description: 'A description that is long enough.', category: 'Games', kind: 'game', icon: n, cover: '', shots: '[]', videos: 'https://youtu.be/dQw4w9WgXcQ', link: '' }
+  assert.ok((await ana('edit', f)).ok); assert.equal((await bob('edit', f)).code, 403)
+  for (const x of [{ icon: '../../x.png' }, { cover: n }, { shots: `["apps/i/${'0'.repeat(40)}.png"]` }, { videos: 'https://evil.com' }, { link: 'javascript:alert(1)' }, { name: '' }, { category: 'Nonsense' }]) assert.ok((await ana('edit', { ...f, ...x })).error, JSON.stringify(x))
+  const t = (await nobody.see('/app/my_app')).text; assert.ok(t.includes('Now better') && t.includes('My &#34;App&#34;') && t.includes('dQw4w9WgXcQ'))
+  await boss('hide', { app: 'my_app', hide: '1' }); assert.equal((await nobody.see('/app/my_app')).code, 404); assert.equal((await ana('hide', { app: 'my_app', hide: '' })).code, 403)
+  await boss('hide', { app: 'my_app', hide: '' }); await ana('hide', { app: 'my_app', hide: '1' }); assert.ok((await ana('hide', { app: 'my_app', hide: '' })).ok)
+})
+test('the catalogue has all that the store in the game reads', async () => {
+  const c = await fetch(at + '/catalog.json').then(r => r.json()); assert.equal(c.format, 1)
+  for (const id of readdirSync('apps')) {
+    const was = JSON.parse(readFileSync(`apps/${id}/app.json`, 'utf8')), x = JSON.parse(readFileSync(`apps/${id}/entry.json`, 'utf8')), a = c.apps.find(a => a.id === id)
+    for (const k of ['name', 'subtitle', 'developer', 'category', 'version', 'description', 'whats_new', 'link']) assert.equal(a[k], was[k], id + k)
+    assert.deepEqual([a.mod, a.zip, a.risk], [was.mod, x.zip, x.risk])
+    for (const p of [a.icon, ...a.screenshots, ...(a.apps ?? []).flatMap(q => [q.icon, ...q.screenshots])]) assert.equal((await fetch(`${at}/${p}`)).status, 200, p)
+  }
+})
+test('a lost password, and leaving', async () => {
+  assert.equal((await nobody('recover', { name: 'ana', code: 'WRONG', pass: 'another one' })).code, 403)
+  const r = await nobody('recover', { name: 'ana', code: code.toLowerCase(), pass: 'another one' }); assert.ok(r.ok && r.code !== code)
+  assert.equal((await ana.see('/account')).code, 303); assert.equal((await ana('recover', { name: 'ana', code, pass: 'another one' })).code, 403)
+  assert.ok((await ana('login', { name: 'ana', pass: 'another one' })).ok); assert.equal((await ana('leave', { pass: 'wrong wrong' })).code, 403)
+  assert.ok((await ana('leave', { pass: 'another one' })).ok); assert.equal((await nobody.see('/app/my_app')).code, 200); assert.equal((await nobody.see('/u/ana')).code, 404)
+  await boss('person', { name: 'bob', what: 'ban' }); assert.equal((await bob('about', { about: 'x' })).code, 401)
 })

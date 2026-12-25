@@ -1,5 +1,5 @@
 // Zip files, read and written with nothing but what browsers and Node have. The site checks an app with the same code
-// the robot uses. Reading trusts nothing: sizes, names and counts are limits, not hints.
+// the site uses. Reading trusts nothing: sizes, names and counts are limits, not hints.
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 })
 export function crc32(b) { let c = ~0; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0 }
 

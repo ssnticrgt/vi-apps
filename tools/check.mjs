@@ -1,4 +1,4 @@
-// Is this zip an app the store can take? Nothing in it is run. Used by the robot, the Submit page and the command line.
+// Is this zip an app the store can take? Nothing in it is run. Used by the site, the Submit page and the command line.
 import { readZip } from './zip.mjs'
 
 export const FORMAT = 1

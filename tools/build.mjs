@@ -1,113 +1,32 @@
-// Makes the site from apps/ into dist/. No packages, no server: every page is a file.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, cpSync, existsSync, statSync } from 'node:fs'
+// Makes what is the same for everyone into dist/: the guide, the forms, scripts and pictures. The rest is lib/site.mjs.
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, cpSync } from 'node:fs'
+import { build } from 'esbuild'
 import { writeZip } from './zip.mjs'
-import { RISK } from './check.mjs'
-import { createHash } from 'node:crypto'
-
-const site = JSON.parse(readFileSync('site.json', 'utf8'))
-const e = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
-const read = f => JSON.parse(readFileSync(f, 'utf8'))
-const mb = n => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`
-const lines = s => String(s ?? '').split('\n').filter(l => l.trim()).map(l => `<p>${e(l)}</p>`).join('')
-const issues = site.repo && `https://github.com/${site.repo}/issues/new?template=submit.yml`
-
-const apps = readdirSync('apps').filter(id => existsSync(`apps/${id}/entry.json`)).map(id => {
-  const inner = `apps/${id}/apps`
-  return { ...read(`apps/${id}/app.json`), ...read(`apps/${id}/entry.json`), id, at: `/apps/${id}/`,
-    parts: existsSync(inner) ? readdirSync(inner).map(p => ({ ...read(`${inner}/${p}/app.json`), id: p, at: `/${inner}/${p}/` })).sort((a, b) => a.name.localeCompare(b.name)) : [] }
-}).sort((a, b) => b.added.localeCompare(a.added) || a.name.localeCompare(b.name))
+import { site, e, page as make, form, field, area } from '../lib/page.mjs'
+import { frontPage } from '../lib/apps.mjs'
 
 rmSync('dist', { recursive: true, force: true })
-mkdirSync('dist', { recursive: true })
-cpSync('site', 'dist', { recursive: true })
-for (const f of ['check.mjs', 'zip.mjs']) cpSync(`tools/${f}`, `dist/${f}`)
-cpSync('apps', 'dist/apps', { recursive: true, filter: f => statSync(f).isDirectory() || f.endsWith('.png') })
+mkdirSync('dist/front', { recursive: true })
+for (const f of ['app.js', 'style.css', 'img']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
+await build({ entryPoints: ['site/submit.js'], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: 'dist/submit.js', logLevel: 'error' })
+for (const [f, b] of frontPage().pictures) writeFileSync(`dist/${f}`, b)
+const page = (path, title, about, body, more = '') => writeFileSync(`dist${path}.html`, make(path, title, about, body).replace('</head>', more + '</head>'))
 
-const page = (path, title, about, body, scripts = []) => {
-  const nav = [['/', 'Apps'], ['/submit', 'Send your app'], ['/guide', 'Guide']]
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${e(title)}</title>
-<meta name="description" content="${e(about)}">
-<meta property="og:title" content="${e(title)}">
-<meta property="og:description" content="${e(about)}">
-<meta name="color-scheme" content="light dark">
-<link rel="icon" href="/img/logo.png">
-<link rel="stylesheet" href="/style.css">
-${scripts.map(s => `<script type="module" src="/${s}"></script>`).join('\n')}
-</head>
-<body>
-<a class="skip" href="#main">Skip to the page</a>
-<header class="top"><div class="wrap">
-<a class="brand" href="/"><img src="/img/logo.png" alt="" width="34" height="34">${e(site.name)}</a>
-<nav aria-label="Main">${nav.map(([h, t]) => `<a href="${h}"${h === path ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-</div></header>
-<main id="main" class="wrap">
-${body}
-</main>
-<footer><div class="wrap">
-<p>${e(site.name)} is a fan-made catalogue for App Store VI, a mod. It has nothing to do with Rockstar Games, Take-Two or Apple. Every app belongs to its maker.</p>
-<p><a href="${e(site.discord)}">Discord</a>${site.repo ? ` <a href="https://github.com/${e(site.repo)}">GitHub</a>` : ''} <a href="/guide#rules">Rules</a></p>
-</div></footer>
-</body>
-</html>
-`
-  const f = path === '/' ? 'dist/index.html' : `dist${path}.html`
-  mkdirSync(f.slice(0, f.lastIndexOf('/')), { recursive: true })
-  writeFileSync(f, html)
-}
-const row = (a, href, tag = '') => `<li class="app" data-words="${e([a.name, a.subtitle, a.developer, a.category].join(' ').toLowerCase())}" data-kind="${e(a.category)}"><a href="${href}"><img src="${a.at}icon.png" alt="" width="76" height="76" loading="lazy"><span class="what"><b>${e(a.name)}</b><span>${e(a.subtitle)}</span><small>${e(a.developer)}</small></span>${tag}</a></li>`
-const where = a => a.zip ? `<span class="pill">${mb(a.zip.size)}</span>` : ''
-
-// ---- the apps
-const kinds = [...new Set(apps.flatMap(a => [a.category, ...a.parts.map(p => p.category)]))].sort()
-page('/', `${site.name} · apps for the phone in GTA VI`, 'Apps and games made by players for the phone in GTA VI, one place to find them and to share your own.', `
-<section class="hero">
-<div><h1>More apps for your phone in Leonida</h1>
-<p>Made by players, for App Store VI. Every one is looked at by a person before it shows up here.</p>
-<p class="acts"><a class="go" href="#apps">See the apps</a><a class="go quiet" href="/guide">Make your own</a></p></div>
-<div class="phones" aria-hidden="true"><img src="/img/apps.webp" alt="" width="448" height="896"><img src="/img/today.webp" alt="" width="448" height="896"></div>
-</section>
-<section id="apps">
-<div class="bar"><h2>Apps</h2><label class="find"><span class="sr">Search apps</span><input id="find" type="search" placeholder="Search apps, makers, kinds" autocomplete="off"></label></div>
-<div class="chips" id="chips" role="group" aria-label="Kind"><button type="button" aria-pressed="true" data-kind="">All</button>${kinds.map(k => `<button type="button" aria-pressed="false" data-kind="${e(k)}">${e(k)}</button>`).join('')}</div>
-<ul class="apps">${apps.map(a => row(a, `/app/${a.id}`, where(a))).join('')}</ul>
-${apps.filter(a => a.parts.length).map(a => `<h2 class="set">Inside ${e(a.name)}</h2><ul class="apps">${a.parts.map(p => row(p, `/app/${a.id}#${p.id}`)).join('')}</ul>`).join('')}
-<p class="none" id="none" hidden>No app matches that. Try another word, or <a href="/guide">make it yourself</a>.</p>
-</section>`, ['home.js'])
-
-for (const a of apps) {
-  const same = apps.filter(o => o.id !== a.id && o.developer === a.developer), like = apps.filter(o => o.id !== a.id && o.developer !== a.developer).sort((x, y) => (y.category === a.category) - (x.category === a.category)).slice(0, 6)
-  const shots = [...(a.screenshots ?? []).map(s => a.at + s)]
-  const get = a.zip ? `<span class="have">Get it in the game</span><p class="hint">Open the App Store on the phone and press GET. Or <a href="${e(a.zip.url)}">download the zip</a> (${mb(a.zip.size)}) to look at it.</p>` : ''
-  page(`/app/${a.id}`, `${a.name} · ${site.name}`, a.subtitle, `
-<article class="one">
-<header><img src="${a.at}icon.png" alt="" width="148" height="148"><div><h1>${e(a.name)}</h1><p class="sub">${e(a.subtitle)}</p><p class="by">${e(a.developer)}</p>${get}</div></header>
-<dl class="facts"><div><dt>Kind</dt><dd>${e(a.category)}</dd></div><div><dt>Version</dt><dd>${e(a.version)}</dd></div>${a.zip ? `<div><dt>Size</dt><dd>${mb(a.zip.size)}</dd></div>` : ''}<div><dt>Updated</dt><dd>${e(new Date(a.added + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</dd></div></dl>
-${shots.length ? `<div class="shots" tabindex="0" role="group" aria-label="Screenshots">${shots.map((s, i) => `<img src="${s}" alt="${e(a.name)}, screenshot ${i + 1}" width="384" height="768" loading="lazy">`).join('')}</div>` : ''}
-<section><h2>About</h2>${lines(a.description)}</section>
-${a.whats_new ? `<section><h2>What’s new in ${e(a.version)}</h2>${lines(a.whats_new)}</section>` : ''}
-${a.parts.length ? `<section><h2>${a.parts.length} apps in it</h2><ul class="parts">${a.parts.map(p => `<li id="${p.id}"><img src="${p.at}icon.png" alt="" width="64" height="64" loading="lazy"><div><b>${e(p.name)}</b><p>${e(p.description.split('\n')[0])}</p></div></li>`).join('')}</ul></section>` : ''}
-<section><h2>What it can do on your PC</h2><p class="risk ${a.risk}">${e(RISK[a.risk])}</p></section>
-${a.link ? `<section><h2>Where it is from</h2><p><a href="${e(a.link)}" rel="nofollow noopener">${e(new URL(a.link).host)}</a></p></section>` : ''}
-</article>
-${same.length ? `<section><h2>More by ${e(a.developer)}</h2><ul class="apps">${same.map(o => row(o, `/app/${o.id}`, where(o))).join('')}</ul></section>` : ''}
-${like.length ? `<section><h2>You might also like</h2><ul class="apps">${like.map(o => row(o, `/app/${o.id}`, where(o))).join('')}</ul></section>` : ''}`)
-}
-
-page('/submit', `Send your app · ${site.name}`, 'Check your app here and send it. Your zip is checked on your own PC.', `
+const NAME = 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required', NEW = 'type="password" autocomplete="new-password" minlength="8" maxlength="200" required'
+page('/login', 'Sign in', 'Sign in to rate, comment and send your apps.', `<h1>Sign in</h1><div class="small">${form('login', field('name', 'Name', NAME) + field('pass', 'Password', 'type="password" autocomplete="current-password" required'), 'Sign in')}<p>New here? <a href="/join">Make an account</a></p><p><a href="/recover">I forgot my password</a></p></div>`)
+page('/join', 'Make an account', 'A name and a password. No email.', `<h1>Make an account</h1><p class="lead">A name and a password, nothing else. Use it to rate and comment, and to send and look after your own apps.</p><div class="small">${form('join', field('name', 'Name', NAME + ' minlength="3" pattern="[A-Za-z0-9_]+"', '3 to 20 letters, digits or _. Everyone sees it.') + field('pass', 'Password', NEW, 'At least 8 characters. Not one you use elsewhere.'), 'Make my account')}<p>Have one? <a href="/login">Sign in</a></p></div>`)
+page('/recover', 'Back into your account', 'Use your recovery code.', `<h1>Back into your account</h1><p class="lead">Use the recovery code you got when you made it. Lost that too? Ask on <a href="${e(site.discord)}">Discord</a>.</p><div class="small">${form('recover', field('name', 'Name', NAME) + field('code', 'Recovery code', 'autocomplete="off" autocapitalize="characters" spellcheck="false" required') + field('pass', 'New password', NEW), 'Set the password')}</div>`)
+page('/submit', 'Send your app', 'Check your app here and send it.', `
 <h1>Send your app</h1>
-<p class="lead">Drop your zip here first. It is checked in your browser and goes nowhere, so you can try as often as you like.</p>
+<p class="lead">A new app, or a new version of one of yours. Drop the zip: it is checked in your browser first, so you can try as often as you like.</p>
 <div class="drop" id="drop"><input id="zip" type="file" accept=".zip,application/zip"><label for="zip"><b>Choose your zip</b><span>or drop it here</span></label></div>
 <div id="result" aria-live="polite"></div>
-<noscript><p>The check needs JavaScript. You can still send your app below.</p></noscript>
-<section id="send"><h2>Then send it</h2>
-<ol class="steps"><li>Sign in to <a href="https://github.com/signup">GitHub</a>. An account is free.</li><li>Open the form, drag <b>the same zip</b> into it and send. Up to 25 MB; for a larger one, paste the link to a release of yours.</li><li>The robot answers in a minute or two. If something is missing it says what.</li><li>A person looks at it. Once approved, it is here.</li></ol>
-${issues ? `<p><a class="go" id="open" href="${e(issues)}">Open the form on GitHub</a></p>` : `<p class="note">The form opens very soon. Until then, show us your app on <a href="${e(site.discord)}">Discord</a>.</p>`}
-<p>No GitHub, or stuck? Ask on <a href="${e(site.discord)}">Discord</a>. Everything you send is public.</p></section>`, ['submit.js'])
+<p class="note" id="signin" hidden>It is ready. <a href="/login?next=/submit">Sign in</a> or <a href="/join">make an account</a> to send it, then choose the zip again.</p>
+<form id="sendit" class="forms" hidden>${area('notes', 'What’s new in this version', '', 'id="notes" rows="3" maxlength="800"')}<label class="tick"><input type="checkbox" id="own"><span>I made this, or its maker lets me share it, and it follows the <a href="/guide#rules">rules</a>.</span></label><p class="wrong" id="wrong" role="alert" hidden></p><progress id="bar" max="100" hidden></progress><button class="go">Send it</button></form>
+<noscript><p>This page needs JavaScript.</p></noscript>
+<section id="send"><h2>What happens next</h2>
+<ol class="steps"><li>A person looks at it. You see how it goes in <a href="/account">your account</a>.</li><li>Once approved it is in the store, on the site and in the game.</li><li>From your account you change its page whenever you like: description, pictures, videos and changelog.</li></ol>
+<p>Stuck? Ask on <a href="${e(site.discord)}">Discord</a>. What you send is public once it is approved.</p></section>`, '<script type="module" src="/submit.js"></script>\n')
 
 // ---- the guide
 const code = readFileSync('template/lucky_dice/app.luau', 'utf8'), json = readFileSync('template/lucky_dice/app.json', 'utf8')
@@ -131,12 +50,12 @@ Here is a whole app that works:
 ${code}
 Make me this app: `
 writeFileSync('dist/ask-ai.txt', ask)
-page('/guide', `Make an app · ${site.name}`, 'Everything you need to make an app for the phone in GTA VI: the example, app.json, what an app can draw, and the rules.', `
+page('/guide', 'Make an app', 'Everything you need to make an app for the phone in GTA VI: the example, app.json, what an app can draw, and the rules.', `
 <div class="doc">
 <h1>Make an app</h1>
 <p class="lead">An app is a folder with a few pictures and one file of Lua. Nothing to compile. If you can change numbers in a file, you can make one.</p>
 <p class="acts"><a class="go" href="/lucky_dice.zip" download>Get the example</a><a class="go quiet" href="/ask-ai.txt" download>Get the text for an AI</a></p>
-<nav class="toc" aria-label="On this page"><a href="#need">What you need</a><a href="#steps">Step by step</a><a href="#json">app.json</a><a href="#phone">What an app can do</a><a href="#mods">Your mod has a phone app</a><a href="#rules">Rules</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#need">What you need</a><a href="#steps">Step by step</a><a href="#json">app.json</a><a href="#phone">What an app can do</a><a href="#mods">Your mod has a phone app</a><a href="#rules">Rules</a><a href="#accounts">Your data</a></nav>
 <h2 id="need">What you need</h2>
 <ul><li>GTA VI on PC with VODKA and VISE, and App Store VI ${e(site.store)} or newer</li><li>A text editor</li><li>An idea of your own, or its maker’s permission</li></ul>
 <h2 id="steps">Step by step</h2>
@@ -188,23 +107,8 @@ page('/guide', `Make an app · ${site.name}`, 'Everything you need to make an ap
 <p><code>plugin</code> is what your mod needs: <code>phone-kit.asi</code> or <code>vise-luau.asi</code>. These reach the game, so we look at them more closely. Mods with <code>.dll</code>, <code>.asi</code> or programs are only taken from makers we know: ask on <a href="${e(site.discord)}">Discord</a> first.</p>
 <h2 id="rules">Rules</h2>
 <ul><li>Send only what you made, or what you have permission to share.</li><li>It must do what its page says, and nothing else.</li><li>No asking for passwords or payments, no downloading of programs, no hidden code.</li><li>Nothing sexual, hateful, or about real private people.</li><li>Up to 50 MB.</li><li>For story mode only.</li><li>We may turn an app down or take it off. If someone shared your work here, tell us on <a href="${e(site.discord)}">Discord</a> and it goes.</li></ul>
+<h2 id="accounts">Your account and your data</h2>
+<ul><li>We keep your name, your password in a form nobody can read back, and what you post: apps, ratings and comments. No email, no tracking, no ads.</li><li>One cookie keeps you signed in. Your network address is only kept scrambled, for up to a day, to stop floods.</li><li>Lost your password? The recovery code you got at the start sets a new one.</li><li>You can delete your account from its page. Your ratings and comments go with it.</li></ul>
 </div>`)
-page('/404', `Not here · ${site.name}`, 'This page does not exist.', '<h1>There is nothing here</h1><p class="lead">The app may have been renamed or taken off.</p><p><a class="go" href="/">See the apps</a></p>')
-
 writeFileSync('dist/lucky_dice.zip', await writeZip(readdirSync('template/lucky_dice').map(f => [`lucky_dice/${f}`, new Uint8Array(readFileSync(`template/lucky_dice/${f}`))])))
-// What the App Store in the game will read. Addresses of pictures count from this file.
-const out = ({ at, id, parts, owner, package: _, ...a }) => ({ id, ...a, icon: at.slice(1) + 'icon.png', screenshots: (a.screenshots ?? []).map(s => at.slice(1) + s), ...(parts?.length && { apps: parts.map(out) }) })
-// What the store puts forward: front/front.json. A picture's address has its checksum, so a new one is never an old one.
-const known = new Set(apps.flatMap(a => [a.id, ...a.parts.map(p => p.id)]))
-mkdirSync('dist/front', { recursive: true })
-const front = JSON.parse(readFileSync('front/front.json', 'utf8'), (k, v) => {
-  if (k === 'image') {
-    const b = readFileSync(`front/${v}`), to = `front/${v.slice(0, -4)}-${createHash('sha256').update(b).digest('hex').slice(0, 10)}.png`
-    writeFileSync(`dist/${to}`, b)
-    return to
-  }
-  return v
-})
-for (const [i, id] of [...JSON.stringify(front).matchAll(/"app":"(\w+)"/g)].entries()) if (!known.has(id[1])) console.log(`front.json: ${id[1]} is not in the catalogue`, i)
-writeFileSync('dist/catalog.json', JSON.stringify({ format: 1, front, apps: apps.map(out) }))
-console.log(`${apps.length} apps, ${readdirSync('dist', { recursive: true }).length} files`)
+console.log(`${readdirSync('dist', { recursive: true }).length} files`)
