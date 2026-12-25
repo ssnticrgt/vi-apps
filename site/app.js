@@ -39,8 +39,7 @@ if (find) {
   const chips = $$('#chips button'), none = $('#none'), sort = $('#sort'), first = $('ul.apps'), order = [...first.children]; let kind = ''
   const show = () => {
     const q = find.value.trim().toLowerCase(); let n = 0
-    for (const a of $$('#apps .app')) { a.hidden = !((!kind || a.dataset.kind === kind) && (!q || a.dataset.words.includes(q))); n += !a.hidden }
-    for (const h of $$('#apps .set')) h.hidden = !$('.app:not([hidden])', h.nextElementSibling)
+    for (const a of $$('#apps .app')) { a.hidden = !((!kind || a.dataset.kind.split('|').includes(kind)) && (!q || a.dataset.words.includes(q))); n += !a.hidden }
     none.hidden = n > 0
   }
   find.addEventListener('input', show)
@@ -54,7 +53,10 @@ const here = document.body.dataset.app
 export const me = /(^|; )vi_in=1/.test(document.cookie) ? fetch('/api/me' + (here ? '?app=' + here : '')).then(r => r.json()).catch(() => ({})) : Promise.resolve({})
 me.then(m => {
   if (!m.name) return
-  const a = $('#me'); a.textContent = m.shown + (m.waiting ? ` (${m.waiting})` : ''); a.href = '/account'
+  const at = $('#me'); at.innerHTML = '<details class="menu"><summary><img class="face" alt="" width="34" height="34"><span></span></summary><div><a href="/dashboard">Creator dashboard</a><a>My page</a><a href="/account">Account</a><form data-do="logout"><p class="wrong" role="alert" hidden></p><button class="go">Sign out</button></form></div></details>'
+  $('img', at).src = `/img/a/${m.face}.svg`; $('span', at).textContent = m.shown; $$('a', at)[1].href = '/u/' + m.name
+  if (m.waiting) { const a = document.createElement('a'); a.href = '/dashboard/review'; a.textContent = `Review (${m.waiting})`; $('div', at).prepend(a); $('summary', at).classList.add('new') }
+  const menu = $('.menu', at); document.addEventListener('click', e => { if (!menu.contains(e.target)) menu.open = false }); document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { menu.open = false; $('summary', menu).focus() } })
   if (!here) return
   for (const o of $$('.out')) o.hidden = true
   $('#say').hidden = false

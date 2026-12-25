@@ -2,12 +2,14 @@ import { check, RISK } from '../tools/check.mjs'
 import { post, me } from '/app.js'
 const $ = i => document.getElementById(i), drop = $('drop'), zip = $('zip'), out = $('result'), sent = $('sent')
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n }
-const SAID = { sent: 'On its way. Is Receive My Test Apps on in the game?', here: 'On your phone', no: 'You said no in the game', failed: 'It stopped' }
+const SAID = { sent: 'On its way. Is Receive My Test Apps on in the game?', here: 'On your phone', no: 'You said no in the game', failed: 'It stopped', gone: 'Removed from your phone', old: 'Not picked up in two days' }
 let until = 0, timer
 async function show() {
   clearTimeout(timer)
   const r = await post('tests', {})
-  if (r.tests) sent.replaceChildren(...(r.tests.length ? r.tests.map(t => { const l = el('li'); l.append(el('b', `${t.name} ${t.version}`), ' ', el('span', SAID[t.status], 'state' + (t.status === 'here' ? ' live' : ''))); if (t.why) l.append(el('p', t.why, 'wrong')); return l }) : [el('li', 'Nothing yet.')]))
+  if (r.tests) sent.replaceChildren(...(r.tests.length ? r.tests.map(t => { const l = el('li'), w = el('span'); w.append(el('b', `${t.name} ${t.version}`)); l.append(w, el('span', SAID[t.status], 'state ' + ({ here: 'live', failed: 'rejected', sent: 'pending' }[t.status] ?? ''))); if (t.why) l.firstChild.append(el('p', t.why, 'wrong'))
+    if (t.again && t.status !== 'sent') { const b = el('button', 'Send again', 'go quiet small'); b.onclick = async () => { b.disabled = true; const r = await post('retest', { id: t.id }); if (r.error) { b.disabled = false; b.textContent = r.error } else watch() }; l.append(b) }
+    return l }) : [el('li', 'Nothing yet.')]))
   if (Date.now() < until && !document.hidden) timer = setTimeout(show, 4000)
 }
 const watch = () => { until = Date.now() + 10 * 60000; show() }
@@ -31,5 +33,6 @@ zip.addEventListener('change', () => { if (zip.files[0]) look(zip.files[0]); zip
 for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over') })
 for (const t of ['dragleave', 'drop']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over') })
 drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) look(e.dataTransfer.files[0]) })
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() < until) show() })
+// coming back from the game: what happened there shows at once
+document.addEventListener('visibilitychange', () => { if (!document.hidden) show() })
 show()

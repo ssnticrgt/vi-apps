@@ -61,7 +61,7 @@ const person = () => {
   const p = async (what, data, { origin = at, type = 'application/json', raw } = {}) => {
     const r = await fetch(`${at}/api/${what}`, { method: 'POST', headers: { origin, 'content-type': type, cookie }, body: raw ?? JSON.stringify(data ?? {}) })
     if (r.headers.getSetCookie().length) cookie = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
-    return { code: r.status, ...await r.json() }
+    return { ...{ code: r.status }, ...await r.json() }
   }
   p.see = async path => { const r = await fetch(at + path, { headers: { cookie }, redirect: 'manual' }); return { code: r.status, head: r.headers, text: await r.text() } }
   return p
@@ -71,12 +71,12 @@ const robot = b => fetch(at + '/api/sync', { method: b ? 'POST' : 'GET', headers
 const boss = person(), ana = person(), bob = person(), nobody = person()
 let code
 test('accounts', async () => {
-  assert.equal((await boss('login', { name: 'Santicrgt', pass: 'password-of-dev' })).to, '/account')
+  assert.equal((await boss('login', { name: 'Santicrgt', pass: 'password-of-dev' })).to, '/')
   for (const [n, p, w] of [['a', 'long enough', /3 to 20/], ['admin', 'long enough', /not available/], ['ana', 'short', /8 characters/], ['ana', '12345678', /easy/], ['santicrgt', 'long enough', /taken/], ['<b>x</b>', 'long enough', /3 to 20/]]) assert.match((await ana('join', { name: n, pass: p })).error, w)
   const r = await ana('join', { name: 'Ana', pass: 'long enough' }); code = r.code; assert.match(code, /^([A-Z0-9]{5}-){3}[A-Z0-9]{5}$/)
   assert.ok((await bob('join', { name: 'bob', pass: 'long enough' })).ok)
   assert.equal((await nobody('login', { name: 'ana', pass: 'wrong wrong' })).code, 403)
-  assert.equal((await nobody('login', { name: 'ana', pass: 'long enough', next: '//evil.com' })).to, '/account')
+  assert.equal((await nobody('login', { name: 'ana', pass: 'long enough', next: '//evil.com' })).to, '/')
   await nobody('logout'); assert.equal(JSON.parse((await nobody.see('/api/me')).text).name, null)
   const all = JSON.stringify(await (await open()).q('select * from users')) + JSON.stringify(await (await open()).q('select * from sessions'))
   assert.ok(!all.includes('long enough') && !all.includes(code))
@@ -87,7 +87,7 @@ test('only from the site, only when signed in, only what exists', async () => {
   assert.equal((await nobody('comment', { app: 'tocai', body: 'hello' })).code, 401)
   for (const w of ['constructor', '__proto__', 'nope']) assert.equal((await ana(w)).code, 404)
   for (const [w, d] of [['approve', { id: 1 }], ['reject', { id: 1 }], ['give', { app: 'tocai', to: 'ana' }], ['person', { name: 'bob', what: 'ban' }], ['edit', { app: 'tocai' }], ['notes', { id: 1 }], ['hide', { app: 'tocai', hide: '1' }]]) assert.equal((await ana(w, d)).code, 403, w)
-  assert.equal((await ana.see('/review')).code, 404); assert.equal((await ana.see('/edit/apple_music_vi')).code, 404); assert.equal((await boss.see('/edit/apple_music_vi')).code, 200)
+  assert.equal((await ana.see('/dashboard/review')).code, 404); assert.equal((await ana.see('/dashboard/app/apple_music_vi/page')).code, 404); assert.equal((await boss.see('/dashboard/app/apple_music_vi/page')).code, 200)
   assert.equal((await nobody.see('/account')).code, 303); assert.equal((await fetch(at + '/api/sync')).status, 403)
 })
 test('stars and comments', async () => {
@@ -100,7 +100,7 @@ test('stars and comments', async () => {
   const t = (await nobody.see('/app/apple_music_vi')).text
   assert.ok(!t.includes('<script>alert') && !t.includes('\u202e') && t.includes('4.5') && t.includes('2 comments') && t.includes('Maker'))
   assert.equal((await bob('uncomment', { id })).code, 403)
-  await bob('report', { id }); await bob('report', { id }); assert.match((await boss.see('/review')).text, /1 reported comment</)
+  await bob('report', { id }); await bob('report', { id }); assert.match((await boss.see('/dashboard/review')).text, /1 reported comment</)
   await ana('uncomment', { id }); assert.ok((await nobody.see('/app/apple_music_vi')).text.includes('0 comments'))
   let last; for (let i = 0; i < 8; i++) last = await bob('comment', { app: 'tocai', body: 'again ' + i }); assert.equal(last.code, 429)
 })
@@ -113,7 +113,7 @@ test('an app from its maker to the game, and its next version', async () => {
   assert.match((await upload(bob)).result.errors[0], /someone else/)
   const has = async () => (await fetch(at + '/catalog.json').then(r => r.json())).apps.find(a => a.id === 'dice_app')
   assert.equal(await has(), undefined); assert.equal((await nobody.see('/app/dice_app')).code, 404)
-  const id = Number((await boss.see('/review')).text.match(/name="id" value="(\d+)"/)[1])
+  const id = Number((await boss.see('/dashboard/review')).text.match(/name="id" value="(\d+)"/)[1])
   assert.ok((await boss('approve', { id })).ok); assert.ok((await boss('approve', { id })).error)
   const [v] = await robot(); assert.equal(v.app, 'dice_app')
   assert.equal((await robot({ id, url: 'https://evil.com/dice_app.zip' })).ok, false)
@@ -123,8 +123,8 @@ test('an app from its maker to the game, and its next version', async () => {
   assert.equal((await fetch(`${at}/${a.icon}`)).headers.get('content-type'), 'image/png')
   assert.match((await upload(ana)).result.errors[0], /higher version/)
   assert.equal((await upload(ana, m => json(m, j => j.version = '1.1'))).ok, true); assert.equal((await has()).version, '1.0')
-  const two = Number((await boss.see('/review')).text.match(/name="id" value="(\d+)"/)[1])
-  await boss('reject', { id: two, reason: 'It does not start' }); assert.match((await ana.see('/account')).text, /It does not start/)
+  const two = Number((await boss.see('/dashboard/review')).text.match(/name="id" value="(\d+)"/)[1])
+  await boss('reject', { id: two, reason: 'It does not start' }); assert.match((await ana.see('/dashboard')).text, /It does not start/)
 })
 test('a maker changes the page', async () => {
   const icon = readFileSync(T + 'icon.png'), up = b => ana('image', null, { type: 'image/png', raw: b })
@@ -185,4 +185,30 @@ test('a game makes an account, and nobody gets in with its code alone', async ()
   await g('took', { id: t.id, status: 'failed', why: 'line 3' }); assert.equal((await web('tests')).tests[0].why, 'line 3'); assert.equal(await n(), 0)
   assert.equal((await send(web, new Map([['x.txt', enc('x')]]))).ok, false); assert.ok((await send(boss, tpl)).ok); assert.equal((await g('tests')).tests.length, 0)
   assert.equal((await g('leave')).ok, true); assert.equal((await g('star', { app: 'tocai', n: 1 })).status, 401)
+})
+test('the dashboard: only one’s own, and what happens on the phone shows up', async () => {
+  const dana = person(), eve = person(), g = game()
+  await dana('join', { name: 'Dana', pass: 'long enough' }); await eve('join', { name: 'Eve_1', pass: 'long enough' })
+  for (const p of ['', '/apps', '/comments', '/test', '/new']) { assert.equal((await person().see('/dashboard' + p)).code, 303); assert.equal((await dana.see('/dashboard' + p)).code, 200, p) }
+  for (const p of ['/review', '/people']) { assert.equal((await dana.see('/dashboard' + p)).code, 404); assert.equal((await boss.see('/dashboard' + p)).code, 200) }
+  for (const p of ['', '/page', '/versions', '/comments', '/settings']) { assert.equal((await dana.see('/dashboard/app/apple_music_vi' + p)).code, 404); assert.equal((await boss.see('/dashboard/app/apple_music_vi' + p)).code, 200, p) }
+  assert.equal((await dana.see('/test')).head.get('location'), '/dashboard/test'); assert.equal((await dana.see('/edit/tocai')).head.get('location'), '/dashboard/app/tocai/page')
+  // one of the pictures, and no other
+  assert.equal((await dana('about', { about: 'Hi', avatar: '../x' })).code, 400); assert.ok((await dana('about', { about: 'Hi', avatar: 'cat' })).again)
+  assert.equal(JSON.parse((await dana.see('/api/me')).text).face, 'cat'); assert.ok((await nobody.see('/u/dana')).text.includes('/img/a/cat.svg'))
+  await dana('comment', { app: 'apple_music_vi', body: 'Is there a queue?' }); assert.ok((await boss.see('/dashboard/comments')).text.includes('Is there a queue?')); assert.ok(!(await dana.see('/dashboard/comments')).text.includes('Is there a queue?'))
+  assert.equal((await fetch(at + '/api/app/apple_music_vi.json').then(r => r.json())).comments[0].face, 'cat')
+  // a test app that is taken off the phone, and sent once more
+  const { code: c } = await g('code'); await dana('link', { code: c }); await g('answer', { yes: true, who: 'Dana' })
+  await dana('test', null, { type: 'application/zip', raw: await writeZip(readdirSync(T).map(f => [`my_app/${f}`, new Uint8Array(readFileSync(T + f))])) })
+  const { id } = (await dana('tests')).tests[0]; await g('took', { id, status: 'here' }); await g('took', { id, status: 'gone' })
+  const t = (await dana('tests')).tests[0]; assert.deepEqual([t.status, t.again], ['gone', true]); assert.equal((await eve('retest', { id })).code, 400)
+  assert.ok((await dana('retest', { id })).ok); const n = (await g('tests')).tests[0]; assert.ok(n.id > id && n.app === 'my_app'); assert.equal((await g.zip(n.id)).status, 200)
+  // downloads day by day
+  const d = await open(); await d.q("delete from days"); await d.q("insert into days (app, day, n) values ('tocai', current_date - 3, 10), ('tocai', current_date - 1, 25)")
+  const { daily } = await import('../lib/apps.mjs'), y = await daily(['tocai']); assert.equal(y.days.length, 30); assert.equal(y.days.reduce((n, d) => n + d.n, 0), 15); assert.equal(y.days.at(-2).n, 15)
+  // whoever leaves takes what was not in the store along
+  assert.ok((await upload(eve, m => { for (const [k, v] of [...m]) { m.delete(k); m.set(k.replace(/^[^/]+/, 'eve_app'), v) } })).ok); assert.ok((await boss.see('/dashboard/review')).text.includes('eve_1'))
+  const r = await boss('person', { name: 'eve_1', what: 'code' }); assert.ok(r.code); assert.ok((await person()('recover', { name: 'eve_1', code: r.code, pass: 'something new' })).ok)
+  await eve('login', { name: 'eve_1', pass: 'something new' }); assert.ok((await eve('leave', { pass: 'something new' })).ok); assert.equal((await d.q("select 1 from apps where id = 'eve_app'")).length, 0)
 })

@@ -19,7 +19,7 @@ async function look(file) {
   if (mine !== turn) return
   result(r, r.ok ? `${r.app.name} ${r.app.version} is ready` : `${r.errors.length} ${r.errors.length === 1 ? 'thing' : 'things'} to fix`)
   if (!r.ok) return
-  ready = file; $('notes').value = r.app.whats_new ?? ''; send.hidden = !m.name; $('signin').hidden = !!m.name
+  ready = file; $('notes').value = r.app.whats_new ?? ''; send.hidden = false
 }
 zip.addEventListener('change', () => { if (zip.files[0]) look(zip.files[0]); zip.value = '' })
 for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over') })
