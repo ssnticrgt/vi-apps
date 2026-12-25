@@ -24,7 +24,7 @@ async function look(file) {
     }
   } catch { r = { errors: ['It could not be sent. Try again.'], warnings: [] } }
   const good = r.ok && !r.errors.length, box = el('section', '', 'result ' + (good ? 'good' : 'bad'))
-  box.append(el('h2', good ? `${r.app.name} ${r.app.version} was sent` : 'Not sent'))
+  box.append(el('h2', good ? `${r.app.name} ${r.app.version} was sent` : r.errors.some(e => e.includes('app.json')) ? 'app.json is not valid' : 'Not sent'))
   const u = el('ul'); for (const t of [...r.errors, ...r.warnings]) u.append(el('li', t)); if (u.children.length) box.append(u)
   if (good) box.append(el('p', RISK[r.risk]))
   out.replaceChildren(box); if (good) watch()

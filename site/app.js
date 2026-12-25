@@ -100,33 +100,53 @@ async function picture(file, kind) {
   if (r.error) throw new Error(r.error)
   return r.name
 }
-for (const p of $$('[data-pic]')) {
-  const img = $('img', p), v = $('input[type=hidden]', p), off = $('[data-clear]', p)
-  $('input[type=file]', p).addEventListener('change', async e => {
-    const f = e.target.files[0]; if (!f) return
-    p.classList.add('busy')
-    try { v.value = await picture(f, p.dataset.pic); img.src = '/' + v.value; img.hidden = false; if (off) off.hidden = false; tell('Press Save to keep it.') } catch (x) { tell(x.message) }
-    p.classList.remove('busy'); e.target.value = ''
-  })
-  off?.addEventListener('click', () => { v.value = ''; img.hidden = true; off.hidden = true })
+// ---- the page of an app being changed, and how it will look on the phone
+export const own = new Map() // pictures that are only in the zip so far: name, address
+const src = n => own.get(n) ?? '/' + n, editor = $('.editor form'), shots = $('#shotlist'), saved = () => { if (editor.dataset.do) tell('Press Save to keep it.') }
+const list = () => JSON.parse(editor.elements.shots.value || '[]')
+function paint() {
+  const s = $('.screen'), v = n => editor.elements[n].value.trim(), put = (n, t) => $(`[data-v=${n}]`, s).textContent = t
+  for (const n of ['icon', 'cover']) { const i = $(`[data-v=${n}]`, s); i.hidden = !v(n); if (v(n)) i.src = src(v(n)) }
+  put('name', v('name') || 'Name'); put('subtitle', v('subtitle')); put('description', v('description')); put('developer', v('developer') || s.dataset.by); put('category', v('category'))
+  $('[data-v=shots]', s).replaceChildren(...list().map(n => { const i = new Image(); i.src = src(n); i.alt = ''; return i }))
 }
-const shots = $('#shotlist')
-if (shots) {
-  const v = $('input[name=shots]'), keep = () => v.value = JSON.stringify([...shots.children].map(l => l.dataset.name))
+function shotList() {
+  shots.replaceChildren(...list().map(n => {
+    const l = document.createElement('li'); l.dataset.name = n
+    l.innerHTML = '<img alt="Screenshot" width="96" height="192"><div><button type="button" class="link" data-move="-1" aria-label="Move left">←</button><button type="button" class="link" data-move="1" aria-label="Move right">→</button><button type="button" class="link" data-off>Remove</button></div>'
+    $('img', l).src = src(n); return l
+  })); paint()
+}
+export function fill(page) {
+  for (const [k, v] of Object.entries(page)) if (editor.elements[k]) editor.elements[k].value = v
+  for (const p of $$('[data-pic]')) { const v = $('input[type=hidden]', p).value, i = $('img', p), off = $('[data-clear]', p); i.hidden = !v; if (v) i.src = src(v); if (off) off.hidden = !v }
+  shotList()
+}
+if (editor) {
+  editor.addEventListener('input', paint)
+  for (const p of $$('[data-pic]')) {
+    const v = $('input[type=hidden]', p)
+    $('input[type=file]', p).addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return
+      p.classList.add('busy')
+      try { v.value = await picture(f, p.dataset.pic); fill({}); saved() } catch (x) { tell(x.message) }
+      p.classList.remove('busy'); e.target.value = ''
+    })
+    $('[data-clear]', p)?.addEventListener('click', () => { v.value = ''; fill({}) })
+  }
+  const keep = l => { editor.elements.shots.value = JSON.stringify(l); shotList() }
   shots.addEventListener('click', e => {
     const b = e.target.closest('button'), l = b?.closest('li'); if (!l) return
-    if ('off' in b.dataset) l.remove(); else if (b.dataset.move < 0) l.previousElementSibling?.before(l); else l.nextElementSibling?.after(l)
-    keep()
+    const all = list(), i = [...shots.children].indexOf(l), [n] = all.splice(i, 1)
+    if (!('off' in b.dataset)) all.splice(Math.max(0, i + Number(b.dataset.move)), 0, n)
+    keep(all)
   })
   $('#addshots').addEventListener('change', async e => {
     for (const f of [...e.target.files]) {
-      if (shots.children.length >= 8) { tell('Up to 8 screenshots.'); break }
-      try {
-        const n = await picture(f, 'shot'), l = document.createElement('li'); l.dataset.name = n
-        l.innerHTML = '<img alt="Screenshot" width="96" height="192"><div><button type="button" class="link" data-move="-1" aria-label="Move left">←</button><button type="button" class="link" data-move="1" aria-label="Move right">→</button><button type="button" class="link" data-off>Remove</button></div>'
-        $('img', l).src = '/' + n; shots.append(l); keep(); tell('Press Save to keep it.')
-      } catch (x) { tell(x.message) }
+      if (list().length >= 8) { tell('Up to 8 screenshots.'); break }
+      try { keep([...list(), await picture(f, 'shot')]); saved() } catch (x) { tell(x.message) }
     }
     e.target.value = ''
   })
+  shotList()
 }

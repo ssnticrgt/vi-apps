@@ -4,25 +4,31 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { writeZip, readZip } from '../tools/zip.mjs'
 import { check, newer } from '../tools/check.mjs'
 import { serve } from '../tools/dev.mjs'
-import { youtube } from '../lib/apps.mjs'
+import { youtube, KINDS } from '../lib/apps.mjs'
+import { place, address, split } from '../lib/links.mjs'
+import { rich } from '../lib/page.mjs'
+import { ours } from '../lib/files.mjs'
 import { open } from '../lib/db.mjs'
 import { sha } from '../lib/auth.mjs'
 const T = 'template/my_app/', enc = s => new TextEncoder().encode(s)
-const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.name = 'Dice'; j.developer = 'Ana' }); return m }
+const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.name = 'Dice' }); return m }
 const run = async (change, o) => { const m = base(); change?.(m); return check(await writeZip([...m]), o) }
 const json = (m, f) => { const j = JSON.parse(new TextDecoder().decode(m.get('dice_app/app.json'))); f(j); m.set('dice_app/app.json', enc(JSON.stringify(j))) }
 const mod = m => { m.delete('dice_app/app.luau'); json(m, j => j.mod = { plugin: 'phone-kit.asi', phone_app: 'pk_dice_app' }); m.set('dice_app/files/scripts/phone_kit/apps/dice_app/app.js', enc('fetch("https://Example.com/x")')) }
 const bad = (r, words) => { assert.equal(r.ok, false); assert.match(r.errors.join('\n'), words) }
 
-test('the template is not sent as it is', async () => { bad(await check(await writeZip(readdirSync(T).map(f => [`my_app/${f}`, new Uint8Array(readFileSync(T + f))]))), /still has the template[^]*still says/) })
+test('the template is not sent as it is', async () => { bad(await check(await writeZip(readdirSync(T).map(f => [`my_app/${f}`, new Uint8Array(readFileSync(T + f))]))), /still has the template[^]*still “My App”/) })
 test('the template, renamed, passes', async () => { const r = await run(); assert.deepEqual([r.ok, r.errors, r.warnings, r.id, r.risk], [true, [], [], 'dice_app', 'safe']) })
 test('a mod with files passes and is said to touch the game', async () => { const r = await run(mod); assert.deepEqual([r.errors, r.risk, r.hosts], [[], 'scripts', ['example.com']]) })
 test('what is missing or wrong is said', async () => {
   bad(await run(m => m.delete('dice_app/icon.png')), /icon\.png is missing/)
   bad(await run(m => m.delete('dice_app/app.luau')), /no app\.luau/)
   bad(await run(m => m.delete('dice_app/app.json')), /app\.json is missing/)
-  bad(await run(m => m.set('dice_app/app.json', enc('{"name": "x",}'))), /app\.json is not right/)
+  bad(await run(m => m.set('dice_app/app.json', enc('{"name": "x",}'))), /app\.json cannot be read/)
   bad(await run(m => json(m, j => { delete j.name; j.version = 'one'; j.link = 'javascript:alert(1)'; j.screenshots = ['../x.png'] })), /name[^]*version[^]*link[^]*screenshots/)
+  bad(await run(m => json(m, j => { delete j.category; j.restart = 'yes'; delete j.version })), /"category" is missing\. Put one of these: Business, [^]*"restart" is true or false[^]*"version" is missing/)
+  bad(await run(m => json(m, j => j.category = 'Tools')), /“Tools”, which is not one of them/)
+  assert.ok((await run(m => json(m, j => { delete j.developer; delete j._help; delete j.kind; j.restart = true }))).ok)
   bad(await run(m => m.set('dice_app/icon.png', enc('no'))), /not a PNG/)
   bad(await run(m => m.set('loose.txt', enc('x'))), /one folder/)
   bad(await run(m => { for (const [n, b] of [...m]) { m.delete(n); m.set(n.replace('dice_app', 'My App'), b) } }), /small letters/)
@@ -53,6 +59,20 @@ test('only YouTube videos', () => {
   for (const u of ['https://evil.com/watch?v=dQw4w9WgXcQ', 'https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ', 'javascript:alert(1)']) assert.equal(youtube(u), null)
 })
 
+test('links lead where they say', () => {
+  assert.equal(place('tiktok', '@ana.b'), 'https://tiktok.com/@ana.b'); assert.equal(place('discord', 'discord.gg/abc'), 'https://discord.gg/abc'); assert.equal(place('x', 'https://www.twitter.com/ana?s=20'), 'https://www.twitter.com/ana'); assert.equal(place('website', 'ana.dev'), 'https://ana.dev/'); assert.equal(place('github', ''), '')
+  for (const [k, u] of [['discord', 'https://evil.com/discord.gg'], ['discord', 'https://discord.gg.evil.com/a'], ['instagram', 'https://instagram.com@evil.com/a'], ['website', 'javascript:alert(1)'], ['website', 'http://ana.dev'], ['website', 'data:text/html,x'], ['website', 'https://127.0.0.1/'], ['website', 'https://localhost/'], ['constructor', 'x.com']]) assert.equal(place(k, u), null, u)
+  for (const u of ['https://a.com:8080/', 'https://a:b@c.com/', 'http://a.com/', 'https://1.1.1.1/']) assert.equal(address(u), null, u)
+  const h = rich('see (https://ana.dev/x?a=1&b=2), javascript:alert(1) http://a.com https://ana.dev/"onmouseover="x <b>'); assert.equal(h.match(/<a /g).length, 2); assert.ok(h.includes('href="https://ana.dev/x?a=1&#38;b=2"') && h.includes('nofollow ugc noopener') && !/<b>|"onmouse/.test(h))
+  assert.equal(split('https://u@evil.com/ hi').filter(x => x[1]).length, 0)
+  const id = 'abc123'; assert.ok(ours(`https://${id}.public.blob.vercel-storage.com/waiting/x-1.zip`, id)); for (const u of ['https://other.public.blob.vercel-storage.com/waiting/x.zip', `https://${id}.public.blob.vercel-storage.com/waiting/../x.zip`, `https://${id}.public.blob.vercel-storage.com/x.zip`]) assert.ok(!ours(u, id)); assert.ok(!ours('https://.public.blob.vercel-storage.com/waiting/x.zip', ''))
+})
+test('the template names every category there is, and a zip can be changed in part', async () => {
+  assert.ok(JSON.parse(readFileSync(T + 'app.json', 'utf8'))._help.category.endsWith(KINDS.join(', ')))
+  const a = await readZip(await writeZip([...base()])), b = await readZip(await writeZip([...a].map(([n, f]) => [n, n.endsWith('app.json') ? enc('{}') : f])))
+  assert.deepEqual([...b.keys()], [...a.keys()]); assert.equal(new TextDecoder().decode(await b.get('dice_app/app.json').read()), '{}'); assert.deepEqual(await b.get('dice_app/shot1.png').read(), await a.get('dice_app/shot1.png').read())
+})
+
 // ---- the site itself, with a database in memory
 const { server, at } = await serve()
 test.after(() => { server.close(); server.closeAllConnections() })
@@ -66,7 +86,7 @@ const person = () => {
   p.see = async path => { const r = await fetch(at + path, { headers: { cookie }, redirect: 'manual' }); return { code: r.status, head: r.headers, text: await r.text() } }
   return p
 }
-const upload = async (p, change, notes) => { const t = await p('ticket'), m = base(); change?.(m); const { url } = await fetch(at + t.put, { method: 'POST', body: await writeZip([...m]) }).then(r => r.json()); return p('submit', { url, notes }) }
+const upload = async (p, change, notes, more) => { const t = await p('ticket'), m = base(); change?.(m); const { url } = await fetch(at + t.put, { method: 'POST', body: await writeZip([...m]) }).then(r => r.json()); return p('submit', { url, notes, ...more }) }
 const robot = b => fetch(at + '/api/sync', { method: b ? 'POST' : 'GET', headers: { authorization: 'Bearer dev' }, body: b && JSON.stringify(b) }).then(r => r.json())
 const boss = person(), ana = person(), bob = person(), nobody = person()
 let code
@@ -127,6 +147,7 @@ test('an app from its maker to the game, and its next version', async () => {
   await boss('reject', { id: two, reason: 'It does not start' }); assert.match((await ana.see('/dashboard')).text, /It does not start/)
 })
 test('a maker changes the page', async () => {
+  assert.ok((await ana('image', null, { type: 'image/png', raw: Buffer.concat([readFileSync(T + 'icon.png'), enc('<script>')]) })).error, 'something after the picture')
   const icon = readFileSync(T + 'icon.png'), up = b => ana('image', null, { type: 'image/png', raw: b })
   const n = (await up(icon)).name; assert.ok((await up(enc('no picture'))).error)
   const f = { app: 'dice_app', name: 'My "App"', subtitle: 'Now better', description: 'A description that is long enough.', category: 'Games', kind: 'game', icon: n, cover: '', shots: '[]', videos: 'https://youtu.be/dQw4w9WgXcQ', link: '' }
@@ -135,6 +156,24 @@ test('a maker changes the page', async () => {
   const t = (await nobody.see('/app/dice_app')).text; assert.ok(t.includes('Now better') && t.includes('My &#34;App&#34;') && t.includes('dQw4w9WgXcQ'))
   await boss('hide', { app: 'dice_app', hide: '1' }); assert.equal((await nobody.see('/app/dice_app')).code, 404); assert.equal((await ana('hide', { app: 'dice_app', hide: '' })).code, 403)
   await boss('hide', { app: 'dice_app', hide: '' }); await ana('hide', { app: 'dice_app', hide: '1' }); assert.ok((await ana('hide', { app: 'dice_app', hide: '' })).ok)
+})
+test('an update brings its page along, and nothing changes before it is approved', async () => {
+  const has = async () => (await fetch(at + '/catalog.json').then(r => r.json())).apps.find(a => a.id === 'dice_app'), id = async () => Number((await boss.see('/dashboard/review')).text.match(/name="id" value="(\d+)"/)[1])
+  const k = await ana('known', { id: 'dice_app' }); assert.deepEqual([k.app.name, k.app.developer, k.live, k.waits], ['My "App"', '', '1.0', null]); assert.equal((await bob('known', { id: 'dice_app' })).taken, true); assert.equal((await ana('known', { id: 'nothing_yet' })).app, null)
+  const icon = `apps/i/${sha(readFileSync(T + 'icon.png')).slice(0, 40)}.png`, page = { ...k.app, name: 'Dice Two', category: 'Casino', icon }, up = (v, more) => upload(ana, m => json(m, j => { j.version = v; j.restart = true }), '', { page, base: { name: 'Dice', junk: 'x' }, ...more })
+  for (const p of [{ name: '' }, { category: 'Tools' }, { developer: 'Santicrgt' }, { icon: `apps/i/${'0'.repeat(40)}.png` }, { shots: '[{}]' }, { link: 'https://a@b.com' }]) assert.ok((await up('1.1', { page: { ...page, ...p } })).result.errors.length, JSON.stringify(p))
+  assert.ok((await up('1.1')).ok); assert.equal((await has()).name, 'My "App"'); assert.equal((await ana('known', { id: 'dice_app' })).waits, '1.1'); assert.match((await boss.see('/dashboard/review')).text, /Dice Two[^]*start again/)
+  // a change to the page meanwhile is not lost
+  assert.ok((await ana('edit', { app: 'dice_app', ...k.app, subtitle: 'Said later' })).ok)
+  const v = await id(); await boss('approve', { id: v }); assert.ok((await robot({ id: v, url: 'https://github.com/ssnticrgt/vi-apps/releases/download/dice_app-1.1/dice_app-1.1.zip' })).ok)
+  const a = await has(); assert.deepEqual([a.name, a.category, a.subtitle, a.restart, a.maker, a.developer, a.version], ['Dice Two', 'Casino', 'Said later', true, 'ana', 'Ana', '1.1']); assert.equal((await ana('known', { id: 'dice_app' })).base.name, 'Dice')
+})
+test('links on a page and in comments', async () => {
+  assert.ok((await ana('about', { about: 'Hi', link_discord: 'discord.gg/abc', link_x: '@ana' })).said); assert.match((await ana('about', { link_discord: 'https://evil.com/x' })).error, /Discord/); assert.match((await ana('about', { link_website: 'javascript:alert(1)' })).error, /Website/)
+  const t = (await nobody.see('/u/ana')).text; assert.ok(t.includes('href="https://discord.gg/abc"') && t.includes('href="https://x.com/ana"') && t.includes('nofollow'))
+  const m = await fetch(at + '/api/maker/ana.json').then(r => r.json()); assert.deepEqual([m.shown, m.links[0], m.apps], ['Ana', { label: 'Discord', url: 'https://discord.gg/abc' }, ['dice_app']]); assert.ok(!JSON.stringify(m).includes('pass')); assert.equal((await fetch(at + '/api/maker/nobody_here.json')).status, 404)
+  const c = await ana('comment', { app: 'apple_music_vi', body: 'Look: https://ana.dev/a' }); assert.ok((await nobody.see('/app/apple_music_vi')).text.includes('<a href="https://ana.dev/a" target="_blank" rel="nofollow ugc noopener noreferrer">')); await ana('uncomment', { id: Number(c.at.slice(1)) })
+  assert.match((await ana('comment', { app: 'apple_music_vi', body: 'https://a.co/1 https://a.co/2 https://a.co/3 https://a.co/4' })).error, /3 links/)
 })
 test('the catalogue has all that the store in the game reads', async () => {
   const c = await fetch(at + '/catalog.json').then(r => r.json()); assert.equal(c.format, 1)
@@ -167,10 +206,10 @@ test('a game makes an account, and nobody gets in with its code alone', async ()
   assert.equal((await g('answer', { yes: true, who: 'Someone' })).status, 400); assert.ok((await g('answer', { yes: true, who: 'Carla' })).ok)
   const done = await web('linked', { key }); assert.ok(done.code); assert.equal((await web('linked', { key })).code, 400); assert.equal((await web.see('/account')).code, 200)
   assert.ok((await web('password', { pass: 'a new password' })).said); assert.equal((await web('password', { pass: 'another password' })).code, 403)
-  // rating and commenting from the phone
+  // rating from the phone; comments are only written on the site
   assert.ok((await g('star', { app: 'tocai', n: 4 })).ok); assert.equal((await g('me', { app: 'tocai' })).star, 4)
-  assert.ok((await g('comment', { app: 'tocai', body: 'From the phone' })).ok)
-  const a = await fetch(at + '/api/app/tocai.json').then(r => r.json()); assert.deepEqual([a.stars, a.votes, a.comments[0].body, a.comments[0].by, a.versions[0].version], [4, 1, 'From the phone', 'Carla', '1.1.0'])
+  assert.equal((await g('comment', { app: 'tocai', body: 'From the phone' })).status, 403); await web('comment', { app: 'tocai', body: 'From the site' })
+  const a = await fetch(at + '/api/app/tocai.json').then(r => r.json()); assert.deepEqual([a.stars, a.votes, a.comments[0].body, a.comments[0].by, a.versions[0].version], [4, 1, 'From the site', 'Carla', '1.1.0'])
   // a browser comes in with the game; saying no leaves it out
   let x = await g('code'), k = await other('link', { code: x.code }); assert.equal((await g('state')).how, 'browser'); await g('answer', { yes: false, who: 'Carla' }); assert.ok((await other('linked', { key: k.key })).error)
   x = await g('code'); k = await other('link', { code: x.code }); await g('answer', { yes: true, who: 'Carla' }); assert.equal((await other('linked', { key: k.key })).to, '/account'); assert.equal(JSON.parse((await other.see('/api/me')).text).name, 'carla')

@@ -44,10 +44,14 @@ export async function readZip(bytes, limits = LIMITS) {
     if (seen.has(name.toLowerCase())) throw new Error('two files in the zip have the same name')
     seen.add(name.toLowerCase())
     total += size
-    if (total > limits.total) throw new Error('too large when unpacked')
-    files.set(name, { size, async read() {
+    const where = () => {
       if (at + 30 > bytes.length || v.getUint32(at, true) !== 0x04034b50) throw new Error('the zip file is damaged')
-      const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = bytes.subarray(from, from + packed)
+      const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true)
+      return [from, from + packed]
+    }
+    if (total > limits.total) throw new Error('too large when unpacked')
+    files.set(name, { size, crc, method, raw() { return bytes.subarray(...where()) }, async read() {
+      const raw = this.raw()
       let d
       if (method === 0) d = raw
       else if (method === 8) d = await through(new DecompressionStream('deflate-raw'), raw, size)
@@ -58,18 +62,18 @@ export async function readZip(bytes, limits = LIMITS) {
   }
   return files
 }
-// files: [name, bytes][]
+// files: [name, bytes or a file of readZip, which stays packed as it is][]
 export async function writeZip(files) {
   const parts = [], dir = [], enc = new TextEncoder(); let at = 0
   for (const [name, data] of files) {
-    const n = enc.encode(name), crc = crc32(data)
-    let body = await through(new CompressionStream('deflate-raw'), data, Infinity), method = 8
-    if (body.length >= data.length) { body = data; method = 0 }
+    const n = enc.encode(name), was = !(data instanceof Uint8Array), crc = was ? data.crc : crc32(data), size = was ? data.size : data.length
+    let body = was ? data.raw() : await through(new CompressionStream('deflate-raw'), data, Infinity), method = was ? data.method : 8
+    if (!was && body.length >= size) { body = data; method = 0 }
     const head = (central) => {
       const h = new DataView(new ArrayBuffer(central ? 46 : 30)); let o = 0
       const u16 = x => { h.setUint16(o, x, true); o += 2 }, u32 = x => { h.setUint32(o, x, true); o += 4 }
       u32(central ? 0x02014b50 : 0x04034b50); if (central) u16(20)
-      u16(20); u16(0x800); u16(method); u16(0); u16(0x5c21); u32(crc); u32(body.length); u32(data.length); u16(n.length); u16(0)
+      u16(20); u16(0x800); u16(method); u16(0); u16(0x5c21); u32(crc); u32(body.length); u32(size); u16(n.length); u16(0)
       if (central) { u16(0); u16(0); u16(0); u32(0); u32(at) }
       return new Uint8Array(h.buffer)
     }

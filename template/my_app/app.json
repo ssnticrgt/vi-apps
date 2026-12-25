@@ -1,11 +1,22 @@
 {
   "name": "My App",
   "subtitle": "What it does, in a few words",
-  "developer": "Your name",
   "category": "Utilities",
   "kind": "app",
   "version": "1.0",
+  "restart": false,
   "description": "Say here what your app does and why someone would want it. Use \n for a new line.",
   "whats_new": "First version.",
-  "screenshots": ["shot1.png", "shot2.png", "shot3.png"]
+  "screenshots": ["shot1.png", "shot2.png", "shot3.png"],
+
+  "_help": {
+    "_": "Only notes for you. The store does not read this part, and you can delete it.",
+    "category": "One of: Business, Casino, Finance, Games, Lifestyle, Music, News, Photo, Shopping, Simulation, Social, Travel, Utilities, Weather",
+    "kind": "app or game",
+    "version": "1.0, 1.2.1 or 0.3 beta. Higher each time you upload",
+    "restart": "true if the game has to start again before your app works, false if not",
+    "developer": "Optional. Leave it out and the store shows the name of your account",
+    "link": "Optional. The page of your mod, starting with https://",
+    "screenshots": "Up to 8 PNG pictures of 384 x 768, in this folder"
+  }
 }
