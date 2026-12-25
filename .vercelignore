@@ -1,0 +1,6 @@
+packages
+bin
+dist
+test
+.git
+.env*
