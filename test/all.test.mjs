@@ -262,3 +262,27 @@ test('the dashboard: only one’s own, and what happens on the phone shows up', 
   const r = await boss('person', { name: 'eve_1', what: 'code' }); assert.ok(r.code); assert.ok((await person()('recover', { name: 'eve_1', code: r.code, pass: 'something new' })).ok)
   await eve('login', { name: 'eve_1', pass: 'something new' }); assert.ok((await eve('leave', { pass: 'something new' })).ok); assert.equal((await d.q("select 1 from apps where id = 'eve_app'")).length, 0)
 })
+test('the store itself: only signed, only from who runs the site, and then everyone gets it', async () => {
+  const { generateKeyPairSync, sign, createHash } = await import('node:crypto'), { checkStore } = await import('../tools/storezip.mjs'), store = await import('../lib/release.mjs')
+  const k = generateKeyPairSync('ec', { namedCurve: 'P-256' }), { x, y } = k.publicKey.export({ format: 'jwk' }), pub = Buffer.concat([x, y].map(v => Buffer.from(v, 'base64url'))).toString('hex')
+  const make = (version, more = []) => { const asi = enc('asi ' + version), l = Buffer.from(JSON.stringify({ version, files: { 'plugins/AppStoreVI.asi': createHash('sha256').update(asi).digest('hex') } })); return writeZip([['plugins/AppStoreVI.asi', asi], ['INSTALL.txt', enc('x')], ['AppStoreVI/update.json', new Uint8Array(l)], ['AppStoreVI/update.sig', enc(sign('sha256', l, { key: k.privateKey, dsaEncoding: 'ieee-p1363' }).toString('hex'))], ...more].filter(([n], i, a) => a.findLastIndex(z => z[0] === n) === i)) }
+  assert.equal((await checkStore(await make('1.0'), pub)).version, '1.0')
+  assert.match((await checkStore(await make('1.0'))).errors[0], /signature/); assert.match((await checkStore(await make('1.0', [['plugins/AppStoreVI.asi', enc('evil')]]), pub)).errors[0], /not the file that was signed/); assert.match((await checkStore(await writeZip([...base()]))).errors[0], /not a zip of App Store VI/)
+  const boss = person(); assert.equal((await boss('login', { name: 'santicrgt', pass: 'password-of-dev' })).ok, true)
+  const eve = person(); assert.ok((await eve('join', { name: 'eve_two', pass: 'long enough' })).ok)
+  const cat = () => fetch(at + '/catalog.json').then(r => r.json()), up = async z => { const t = await boss('ticket'); return (await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json())).url }
+  assert.match((await nobody.see('/download')).text, /comes out soon/); assert.equal((await cat()).store, undefined)
+  assert.equal((await eve('release', { url: await up(await make('1.0')) })).code, 403); assert.equal((await eve.see('/dashboard/store')).code, 404)
+  assert.match((await boss('release', { url: await up(await make('1.0')) })).error, /signature/, 'not with another key')
+  assert.equal((await boss.see('/dashboard/store')).code, 200)
+  assert.ok((await store.release({ url: await up(await make('1.0')), notes: 'First <b>one</b>' }, pub)).ok)
+  assert.match((await store.release({ url: await up(await make('1.1')) }, pub)).errors[0], /on its way/); assert.equal((await cat()).store, undefined)
+  const out = async v => { const [q] = (await robot()).filter(q => q.app === 'app_store_vi'); assert.equal(q.version, v); assert.ok((await robot({ id: q.id, url: `https://github.com/ssnticrgt/vi-apps/releases/download/app_store_vi-${v}/AppStoreVI-${v}.zip` })).ok); return q }
+  const one = await out('1.0'); await robot({ counts: { 'AppStoreVI-1.0.zip': 77 } })
+  let c = await cat(); assert.deepEqual([c.store.version, c.store.sha256, c.store.size], ['1.0', one.sha256, one.size]); assert.ok(!c.apps.some(a => a.id === 'app_store_vi')); assert.equal((await nobody.see('/app/app_store_vi')).code, 404)
+  const p = (await nobody.see('/download')).text; assert.ok(p.includes('AppStoreVI-1.0.zip') && p.includes('First &#60;b&#62;one')); assert.match((await boss.see('/dashboard/store')).text, /77/); assert.ok(!(await nobody.see('/')).text.includes('/app/app_store_vi'))
+  assert.match((await store.release({ url: await up(await make('1.0')) }, pub)).errors[0], /higher/)
+  assert.ok((await store.release({ url: await up(await make('1.10')) }, pub)).ok); const two = await out('1.10'); assert.equal((await cat()).store.version, '1.10')
+  assert.equal((await eve('unrelease', { id: two.id })).code, 403); assert.ok((await boss('unrelease', { id: two.id })).ok); assert.equal((await cat()).store.version, '1.0')
+  assert.ok((await upload(eve, m => { for (const [n, b] of [...m]) { m.delete(n); m.set(n.replace('dice_app', 'app_store_vi'), b) } const f = 'app_store_vi/app.json', j = JSON.parse(new TextDecoder().decode(m.get(f))); j.id = 'app_store_vi'; m.set(f, enc(JSON.stringify(j))) })).result.errors.length)
+})

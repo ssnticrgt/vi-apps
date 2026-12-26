@@ -153,3 +153,6 @@ code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; fon
   .toc { margin-inline: -16px; padding-inline: 4px } .start { grid-template-columns: minmax(0, 1fr); padding: 28px 24px 0; gap: 0 } .start > div:first-child { padding-bottom: 28px } .start .shots { height: 200px } .start .shots img { flex: 1; min-width: 0; width: 0; height: auto; align-self: flex-start } .spec > div, .rules { grid-template-columns: minmax(0, 1fr) } .flow > li { padding-left: 48px } .doc section { margin-bottom: 56px }
   .stats { gap: 10px } .stats div { padding: 14px } .stats dd:nth-child(2) { font-size: 1.5rem } .two { grid-template-columns: 1fr } .rating { gap: 20px } .panel { padding: 20px } .num meter { width: 90px } .comments ul { margin-left: 20px }
 }
+.get > section { margin-bottom: 48px } .get > section:not(.start) { max-width: 720px } .get li + li { margin-top: 8px } .get .flow > li + li { margin-top: 0 }
+@media (max-width: 440px) { .top .wrap { gap: 4px } .top nav a { padding-inline: 5px; font-size: 14px } .top nav a[href="/"] { display: none } #me { flex: none } #me .go.small { white-space: nowrap; padding-inline: 10px; font-size: 14px } }
+.hero .acts { margin-top: 20px }

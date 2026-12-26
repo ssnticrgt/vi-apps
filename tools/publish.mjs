@@ -15,7 +15,7 @@ let bad = 0
 if (n || hourly) for (const v of await site()) try {
   const b = new Uint8Array(await fetch(v.url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(`the zip: ${r.status}`))))
   if (b.length !== v.size || createHash('sha256').update(b).digest('hex') !== v.sha256) throw new Error('it is not the zip that was approved')
-  const tag = `${v.app}-${v.version.replace(/ /g, '-')}`, name = `${tag}.zip`
+  const tag = `${v.app}-${v.version.replace(/ /g, '-')}`, name = v.app === 'app_store_vi' ? `AppStoreVI-${v.version}.zip` : `${tag}.zip`
   // one left half done by a run before this
   const rel = await git(`/repos/${repo}/releases/tags/${tag}`) ?? await git(`/repos/${repo}/releases`, 'POST', { tag_name: tag, name: `${v.name} ${v.version}`, body: `sha256 ${v.sha256}`, make_latest: 'false' })
   for (const a of rel.assets ?? []) await git(`/repos/${repo}/releases/assets/${a.id}`, 'DELETE')
