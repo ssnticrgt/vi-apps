@@ -7,7 +7,7 @@ import { frontPage, KINDS } from '../lib/apps.mjs'
 
 rmSync('dist', { recursive: true, force: true })
 mkdirSync('dist/front', { recursive: true })
-for (const f of ['app.js', 'link.js', 'notify.js', 'sw.js', 'manifest.json', 'style.css', 'img', 'font']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
+for (const f of ['app.js', 'link.js', 'notify.js', 'sw.js', 'app.webmanifest', 'style.css', 'img', 'font']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
 for (const f of ['submit', 'tryout', 'release']) await build({ entryPoints: [`site/${f}.js`], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: `dist/${f}.js`, logLevel: 'error' })
 for (const n of [1, 2, 3]) cpSync(`template/shot${n}.png`, `dist/img/template${n}.png`)
 for (const [f, b] of frontPage().pictures) writeFileSync(`dist/${f}`, b)

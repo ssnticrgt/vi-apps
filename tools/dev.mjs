@@ -5,7 +5,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs'
 import { extname, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 process.env.VI_LOCAL = '1'; process.env.SYNC_KEY ??= 'dev'; delete process.env.DATABASE_URL
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.zip': 'application/zip' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.zip': 'application/zip' }
 export async function serve(port = 0) {
   const { handle } = await import('../lib/site.mjs'), { seed } = await import('./seed.mjs'), { local } = await import('../lib/files.mjs')
   await seed('password-of-dev')
