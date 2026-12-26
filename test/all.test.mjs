@@ -334,3 +334,26 @@ test('a large one that waits can be sent to the phone of who looks at it', async
   const r = await g.zip(s.id); assert.equal(r.status, 200); assert.equal(sha(new Uint8Array(await r.arrayBuffer())), sha(z)); assert.equal((await game().zip(s.id)).status, 404)
   await boss('reject', { id: v.id, reason: 'no' }); assert.equal((await g.zip(s.id)).status, 404)
 })
+test('who runs the site is told when an app comes in', async () => {
+  const { seal, pass, good, publicKey } = await import('../lib/push.mjs'), { createECDH, createDecipheriv, createHmac, createPublicKey, verify, randomBytes } = await import('node:crypto'), { createServer } = await import('node:http'), un = s => Buffer.from(s, 'base64url')
+  // the example of RFC 8291
+  const as = createECDH('prime256v1'); as.setPrivateKey(un('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'))
+  assert.equal(seal('When I grow up, I want to be a watermelon', { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' }, un('DGv6ra1nlYgDCS1FRnbzlw'), as).toString('base64url'),
+    'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN')
+  const [, t, k] = /^vapid t=(.+), k=(.+)$/.exec(pass('https://fcm.googleapis.com/fcm/send/x')), [h, b, sg] = t.split('.'), pub = un(k); assert.equal(k, publicKey()); assert.equal(JSON.parse(un(b)).aud, 'https://fcm.googleapis.com')
+  assert.ok(verify('sha256', Buffer.from(h + '.' + b), { key: createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') } }), dsaEncoding: 'ieee-p1363' }, un(sg)))
+  const d = await open(); await d.q('delete from limits'); const boss = person(), ivy = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' }); assert.ok((await ivy('join', { name: 'ivy_mods', pass: 'long enough' })).ok)
+  const me = createECDH('prime256v1'), auth = randomBytes(16), got = []; me.generateKeys(); let code = 201
+  const hm = (k, ...l) => createHmac('sha256', k).update(Buffer.concat(l.map(x => Buffer.from(x)))).digest(), read = z => { const salt = z.subarray(0, 16), p = z.subarray(21, 86), prk = hm(salt, hm(hm(auth, me.computeSecret(p)), 'WebPush: info\0', me.getPublicKey(), p, [1])), c = createDecipheriv('aes-128-gcm', hm(prk, 'Content-Encoding: aes128gcm\0', [1]).subarray(0, 16), hm(prk, 'Content-Encoding: nonce\0', [1]).subarray(0, 12)); c.setAuthTag(z.subarray(-16)); const o = Buffer.concat([c.update(z.subarray(86, -16)), c.final()]); assert.equal(o.at(-1), 2); return JSON.parse(o.subarray(0, -1)) }
+  const r = createServer(async (q, s) => { const l = []; for await (const c of q) l.push(c); got.push(read(Buffer.concat(l))); s.writeHead(code); s.end() }); await new Promise(f => r.listen(0, '127.0.0.1', f))
+  try {
+    const f = { endpoint: `http://127.0.0.1:${r.address().port}/a`, keys: { p256dh: me.getPublicKey('base64url'), auth: auth.toString('base64url') } }
+    for (const bad of ['https://example.com/x', 'https://fcm.googleapis.com.evil.com/x', 'http://fcm.googleapis.com/x']) assert.ok(!good({ ...f, endpoint: bad })); assert.ok(good({ ...f, endpoint: 'https://web.push.apple.com/x' }) && !good({ ...f, keys: { p256dh: 'x', auth: 'y' } }))
+    assert.ok((await ivy('push', f)).error); assert.ok(!(await ivy.see('/dashboard/apps')).text.includes('id="notify"')); assert.ok((await boss.see('/dashboard/review')).text.includes('id="notify"'))
+    assert.equal((await boss('push', f)).how, 'sent'); assert.equal(got.pop().title, 'Notifications are on')
+    const send = async (p, id) => { const m = base(), t = await p('ticket'), z = await writeZip([...m].map(([n, b]) => [n.replace('dice_app', id), n === 'dice_app/app.json' ? enc(new TextDecoder().decode(b).replaceAll('dice_app', id)) : b])), { url } = await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json()); assert.deepEqual((await p('submit', { url, page: PAGE })).result?.errors, []) }
+    await send(ivy, 'ivy_one'); assert.equal(got.length, 1); assert.equal(got[0].title, 'New app to review'); assert.match(got[0].body, /by ivy_mods/)
+    await send(boss, 'boss_one'); assert.equal(got.length, 1)
+    code = 410; await send(ivy, 'ivy_two'); await send(ivy, 'ivy_three'); assert.equal(got.length, 2)
+  } finally { r.close(); r.closeAllConnections() }
+})

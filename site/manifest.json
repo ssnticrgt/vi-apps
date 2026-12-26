@@ -1,0 +1,2 @@
+{ "id": "/dashboard/review", "name": "VI Apps", "short_name": "VI Apps", "start_url": "/dashboard/review", "scope": "/", "display": "standalone", "background_color": "#101114", "theme_color": "#101114",
+  "icons": [{ "src": "/img/app192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/img/app512.png", "sizes": "512x512", "type": "image/png" }] }
