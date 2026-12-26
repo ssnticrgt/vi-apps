@@ -23,7 +23,7 @@ function png(b) { // width and height
 }
 
 export async function check(bytes, { trusted = false, test = false } = {}) {
-  const r = { ok: false, id: '', app: null, parts: [], risk: 'safe', errors: [], warnings: [], files: [], hosts: [] }
+  const r = { ok: false, id: '', app: null, parts: [], natives: [], risk: 'safe', errors: [], warnings: [], files: [], hosts: [] }
   const no = s => { r.errors.push(s) }, hm = s => { r.warnings.push(s) }
   try {
     if (bytes.length > MOST && !trusted) no(`The zip is larger than ${MOST >> 20} MB.`)
@@ -60,8 +60,13 @@ export async function check(bytes, { trusted = false, test = false } = {}) {
         if (!/^(scripts|mods|plugins)\//.test(to)) no(`${n}: files/ is the runner’s folder, so it can only have scripts, mods and plugins.`)
         if (THEIRS.test(to)) no(`${n}: this belongs to the store or the runner.`)
       }
-      if (NATIVE.test(n)) { r.risk = 'native'; if (!trusted) no(`${n}: .dll and .asi files are only taken from makers we know. Ask on our Discord.`) }
-      else if (!PLAIN.test(n) && !/(^|\/)LICEN[CS]E[^/]*$|(^|\/)NOTICE$/i.test(n)) { if (n.startsWith('files/')) r.risk = 'native'; if (!trusted) no(`${n}: this kind of file is not allowed.`) }
+      // anybody may send these: nothing is in the store before a person has looked at it. A test goes to a phone with nobody in between
+      if (NATIVE.test(n)) {
+        r.risk = 'native'; r.natives.push(n)
+        if (!/^files\/(mods|plugins)\//.test(n)) no(`${n}: .dll and .asi files go in files/mods or files/plugins.`)
+        else if (test && !trusted) no(`${n}: a mod with .dll or .asi files cannot be sent to a phone from here. Copy it into VODKA yourself to try it; you can upload it to the store.`)
+      }
+      else if (!PLAIN.test(n) && !/(^|\/)LICEN[CS]E[^/]*$|(^|\/)NOTICE$/i.test(n)) { if (n.startsWith('files/')) r.risk = 'native'; if (!trusted) no(`${n}: this kind of file is only taken from trusted makers. Ask on our Discord.`) }
     }
     if (own.length && r.risk === 'safe') r.risk = 'scripts'
     const hosts = new Set()
@@ -129,5 +134,5 @@ export async function check(bytes, { trusted = false, test = false } = {}) {
 export const RISK = {
   safe: 'Runs inside the store. It cannot reach your files, the internet or the game.',
   scripts: 'Has scripts of its own that work with the game.',
-  native: 'Has programs of its own (.dll, .asi or others). Only from makers we know.',
+  native: 'Has programs of its own (.dll, .asi or others). They can reach the whole PC, so these are looked at more closely.',
 }

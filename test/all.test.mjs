@@ -38,8 +38,10 @@ test('what is missing or wrong is said', async () => {
   bad(await run(m => { for (const [n, b] of [...m]) { m.delete(n); m.set(n.replace('dice_app', 'My App'), b) } }), /small letters/)
 })
 test('what is dangerous is not taken', async () => {
-  for (const n of ['x.exe', 'x.bat', 'x.ps1', 'x.lnk', 'x']) bad(await run(m => m.set('dice_app/' + n, enc('x'))), /not allowed/)
-  bad(await run(m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) }), /makers we know/)
+  for (const n of ['x.exe', 'x.bat', 'x.ps1', 'x.lnk', 'x']) bad(await run(m => m.set('dice_app/' + n, enc('x'))), /trusted makers/)
+  const dll = m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')); m.set('dice_app/files/plugins/y.asi', enc('x')) }, r = await run(dll)
+  assert.deepEqual([r.ok, r.risk, r.natives], [true, 'native', ['files/mods/x.dll', 'files/plugins/y.asi']]); bad(await run(dll, { test: true }), /cannot be sent to a phone/); assert.ok((await run(dll, { test: true, trusted: true })).ok)
+  bad(await run(m => { mod(m); m.set('dice_app/files/scripts/x.dll', enc('x')) }), /go in files\/mods/); bad(await run(m => { mod(m); m.set('dice_app/files/mods/x.exe', enc('x')) }), /trusted makers/)
   assert.equal((await run(m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) }, { trusted: true })).risk, 'native')
   bad(await run(m => { mod(m); m.set('dice_app/files/vise_core.txt', enc('x')) }), /only have scripts/)
   for (const n of ['scripts/app_store_vi/store.json', 'plugins/AppStoreVI.txt', 'scripts/phone_kit/sdk/phone-kit.js']) bad(await run(m => { mod(m); m.set('dice_app/files/' + n, enc('x')) }, { trusted: true }), /belongs to the store/)
@@ -131,7 +133,7 @@ test('stars and comments', async () => {
 test('an app from its maker to the game, and its next version', async () => {
   assert.ok((await upload(ana, m => m.delete('dice_app/icon.png'))).result.errors[0].includes('icon.png'))
   assert.ok((await ana('submit', { url: 'https://evil.com/x.zip' })).result.errors.length)
-  assert.ok((await upload(ana, m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) })).result.errors.length)
+  assert.ok((await upload(ana, m => { mod(m); m.set('dice_app/files/mods/x.exe', enc('x')) })).result.errors.length)
   assert.match((await upload(ana, null, '', {})).result.errors.join(), /Subtitle is empty[^]*description is too short[^]*Choose a kind/)
   assert.equal((await upload(ana, null, 'The first one')).ok, true)
   assert.match((await upload(ana, m => json(m, j => j.version = '1.1'))).result.errors[0], /still waiting/)
@@ -304,4 +306,12 @@ test('games that open the store are counted by version, and never in the way', a
     assert.match((await boss.see('/dashboard/store')).text, /Active users<[^]*Last 24 hours/)
     broken = true; assert.deepEqual(await go('AppStoreVI/1.0.0', '4.4.4.4'), [undefined]); assert.match((await boss.see('/dashboard/store')).text, /cannot be read right now/)
   } finally { delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN; r.close(); r.closeAllConnections() }
+})
+test('a mod with an .asi from anybody waits for a person', async () => {
+  await (await open()).q('delete from limits'); const gil = person(), boss = person(); assert.ok((await gil('join', { name: 'gil_mods', pass: 'long enough' })).ok); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' })
+  const asi = enc('an asi'), t = await gil('ticket'), m = base(); mod(m); m.set('dice_app/files/plugins/gil.asi', asi)
+  const z = await writeZip([...m].map(([n, b]) => [n.replace('dice_app', 'gil_app'), n === 'dice_app/app.json' ? enc(new TextDecoder().decode(b).replaceAll('dice_app', 'gil_app')) : b]))
+  const { url } = await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json()), r = await gil('submit', { url, page: PAGE }); assert.deepEqual(r.result?.errors, [])
+  assert.ok(!(await fetch(at + '/catalog.json').then(r => r.json())).apps.some(a => a.id === 'gil_app')); assert.ok(!(await robot()).some(v => v.app === 'gil_app'))
+  const p = (await boss.see('/dashboard/review')).text; assert.ok(p.includes('files/plugins/gil.asi') && p.includes('virustotal.com/gui/file/' + sha(asi)) && p.includes('did you check them?'))
 })
