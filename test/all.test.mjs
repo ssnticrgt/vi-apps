@@ -286,3 +286,22 @@ test('the store itself: only signed, only from who runs the site, and then every
   assert.equal((await eve('unrelease', { id: two.id })).code, 403); assert.ok((await boss('unrelease', { id: two.id })).ok); assert.equal((await cat()).store.version, '1.0')
   assert.ok((await upload(eve, m => { for (const [n, b] of [...m]) { m.delete(n); m.set(n.replace('dice_app', 'app_store_vi'), b) } const f = 'app_store_vi/app.json', j = JSON.parse(new TextDecoder().decode(m.get(f))); j.id = 'app_store_vi'; m.set(f, enc(JSON.stringify(j))) })).result.errors.length)
 })
+test('games that open the store are counted by version, and never in the way', async () => {
+  const { createServer } = await import('node:http'), { saw, active, version } = await import('../lib/active.mjs'), { default: middleware, config } = await import('../middleware.js')
+  assert.deepEqual(['AppStoreVI/1.0.0', 'AppStoreVI/1.10.0', 'AppStoreVI/1.0.2', 'AppStoreVI/1.0.0 x', 'Mozilla/5.0', null].map(version), ['1.0', '1.10', '1.0.2', null, null, null])
+  assert.equal(await saw('AppStoreVI/1.0.0', '1.1.1.1'), false); assert.equal(await active(['1.0']), null)
+  const sets = new Map(), seen = []; let broken = false
+  const r = createServer(async (q, s) => { const b = []; for await (const c of q) b.push(c); if (broken) { s.writeHead(500); return s.end() } assert.equal(q.headers.authorization, 'Bearer t')
+    s.end(JSON.stringify(JSON.parse(Buffer.concat(b)).map(([c, k, ...a]) => { seen.push(c + k + a); if (c === 'PFADD') { sets.set(k, (sets.get(k) ?? new Set()).add(a[0])); return { result: 1 } } return { result: c === 'EXPIRE' ? 1 : new Set([k, ...a].flatMap(k => [...sets.get(k) ?? []])).size } }))) })
+  await new Promise(d => r.listen(0, '127.0.0.1', d)); Object.assign(process.env, { KV_REST_API_URL: `http://127.0.0.1:${r.address().port}`, KV_REST_API_TOKEN: 't' })
+  try {
+    const go = (agent, ip) => { const all = []; assert.equal(middleware(new Request('http://x/catalog.json', { headers: { 'user-agent': agent, 'x-real-ip': ip } }), { waitUntil: p => all.push(p) }), undefined); return Promise.all(all) }
+    assert.equal(config.matcher, '/catalog.json')
+    await go('AppStoreVI/1.0.0', '1.1.1.1'); await go('AppStoreVI/1.0.0', '1.1.1.1'); await go('AppStoreVI/1.0.0', '2.2.2.2'); await go('AppStoreVI/1.10.0', '2.2.2.2'); await go('Mozilla/5.0', '3.3.3.3')
+    const on = await active(['1.10', '1.0']); assert.deepEqual([on.all, on.by.map(v => v.day), on.days], [{ now: 2, day: 2, week: 2 }, [1, 2], [0, 0, 0, 0, 0, 0, 2]])
+    assert.ok(!seen.join().includes('1.1.1.1'))
+    const boss = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' })
+    assert.match((await boss.see('/dashboard/store')).text, /Active users<[^]*Last 24 hours/)
+    broken = true; assert.deepEqual(await go('AppStoreVI/1.0.0', '4.4.4.4'), [undefined]); assert.match((await boss.see('/dashboard/store')).text, /cannot be read right now/)
+  } finally { delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN; r.close(); r.closeAllConnections() }
+})

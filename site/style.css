@@ -156,3 +156,5 @@ code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; fon
 .get > section { margin-bottom: 48px } .get > section:not(.start) { max-width: 720px } .get li + li { margin-top: 8px } .get .flow > li + li { margin-top: 0 }
 @media (max-width: 440px) { .top .wrap { gap: 4px } .top nav a { padding-inline: 5px; font-size: 14px } .top nav a[href="/"] { display: none } #me { flex: none } #me .go.small { white-space: nowrap; padding-inline: 10px; font-size: 14px } }
 .hero .acts { margin-top: 20px }
+#users { margin-bottom: 40px } #users .stats { grid-template-columns: repeat(4, minmax(0, 1fr)) } #users .panel { margin-top: 20px } #users .panel .dim { margin-top: 16px }
+@media (max-width: 960px) { #users .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
