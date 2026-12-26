@@ -323,3 +323,14 @@ test('opening the numbers gets the downloads from GitHub', async () => {
   const r = createServer((q, s) => s.end(JSON.stringify([{ assets: [{ name: 'AppStoreVI-1.0.zip', download_count: 47 }] }]))); await new Promise(f => r.listen(0, '127.0.0.1', f)); process.env.GITHUB_API = `http://127.0.0.1:${r.address().port}`
   try { assert.match((await boss.see('/dashboard/store')).text, /Downloads<[^]{0,40}47/) } finally { delete process.env.GITHUB_API; r.close(); r.closeAllConnections() }
 })
+test('a large one that waits can be sent to the phone of who looks at it', async () => {
+  const d = await open(); await d.q('delete from limits'); const boss = person(), hal = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' }); assert.ok((await hal('join', { name: 'hal_mods', pass: 'long enough' })).ok)
+  const g = game(), y = await g('code'), k = await boss('link', { code: y.code }); await g('answer', { yes: true, who: 'santicrgt' }); assert.ok((await boss('linked', { key: k.key })).ok)
+  const m = base(), noise = new Uint8Array(6 << 20); mod(m); for (let i = 0; i < noise.length; i += 65536) crypto.getRandomValues(noise.subarray(i, i + 65536)); m.set('dice_app/files/plugins/hal.asi', noise)
+  const z = await writeZip([...m].map(([n, b]) => [n.replace('dice_app', 'hal_app'), n === 'dice_app/app.json' ? enc(new TextDecoder().decode(b).replaceAll('dice_app', 'hal_app')) : b])); assert.ok(z.length > 5 << 20)
+  const t = await hal('ticket'), { url } = await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json()); assert.deepEqual((await hal('submit', { url, page: PAGE })).result?.errors, [])
+  const [v] = await d.q("select id from versions where app = 'hal_app'"); assert.match((await boss('tryit', { id: v.id })).said ?? '', /On its way/)
+  const [s] = await d.q("select id, size, sha256, length(data) as kept from tests where app = 'hal_app'"); assert.deepEqual([s.size, s.sha256, s.kept < 500], [z.length, sha(z), true])
+  const r = await g.zip(s.id); assert.equal(r.status, 200); assert.equal(sha(new Uint8Array(await r.arrayBuffer())), sha(z)); assert.equal((await game().zip(s.id)).status, 404)
+  await boss('reject', { id: v.id, reason: 'no' }); assert.equal((await g.zip(s.id)).status, 404)
+})
