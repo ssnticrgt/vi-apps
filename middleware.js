@@ -3,5 +3,5 @@
 import { saw } from './lib/active.mjs'
 export const config = { matcher: '/catalog.json' }
 export default function middleware(q, ctx) {
-  try { ctx.waitUntil(saw(q.headers.get('user-agent'), q.headers.get('x-real-ip')).catch(() => {})) } catch {}
+  try { ctx.waitUntil(saw(q.headers.get('user-agent'), q.headers.get('x-real-ip')).then(ok => ok && console.log('active: counted'), e => console.error('active:', e.message))) } catch {}
 }
