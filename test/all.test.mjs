@@ -357,3 +357,13 @@ test('who runs the site is told when an app comes in', async () => {
     code = 410; await send(ivy, 'ivy_two'); await send(ivy, 'ivy_three'); assert.equal(got.length, 2)
   } finally { r.close(); r.closeAllConnections() }
 })
+test('Apple Music VI goes first and the newest with it, on the site and in the game', async () => {
+  const { putForward } = await import('../lib/apps.mjs'), app = (id, more) => ({ id, name: id, subtitle: 's', category: 'Music', description: '', kind: 'app', cover: '', parts: [], downloads: 0, ...more })
+  const f = putForward([app('n1'), app('n2', { cover: 'apps/i/x.png', downloads: 9 }), app('g1', { kind: 'game', cover: 'apps/i/y.png' }), app('apple_music_vi', { downloads: 5 }), app('n3'), app('n4'), app('n5'), app('n6')])
+  assert.equal(f.today[0].app, 'apple_music_vi'); assert.deepEqual(f.today[1].apps, ['n1', 'n2', 'g1', 'n3', 'n4', 'n5']); assert.deepEqual(f.today.slice(2).map(t => t.app), ['n2', 'g1'])
+  assert.deepEqual(f.apps.featured.map(t => t.app), ['apple_music_vi', 'n2']); assert.deepEqual(f.games.featured.map(t => t.app), ['g1']); assert.deepEqual(f.apps.sections[1].apps.slice(0, 2), ['n2', 'apple_music_vi'])
+  assert.ok(![...f.today, ...f.apps.featured].some(t => ['vc_network', 'tocai', 'casino'].includes(t.app))); assert.deepEqual(putForward([]).today, [])
+  const j = await fetch(at + '/catalog.json').then(r => r.json()), ids = new Set(j.apps.flatMap(a => [a.id, ...(a.apps ?? []).map(p => p.id)])), pics = new Map(j.apps.map(a => [a.id, a.cover]))
+  for (const t of [...j.front.today, ...j.front.apps.featured, ...j.front.games.featured]) if (t.app) assert.ok(ids.has(t.app) && (t.image || pics.get(t.app)), t.app)
+  const h = await fetch(at + '/').then(r => r.text()), row = h.slice(h.indexOf('class="posters"'), h.indexOf('id="apps"')); assert.equal(/href="([^"]+)"/.exec(row)[1], '/app/apple_music_vi'); assert.equal(row.split('<li>').length, 5)
+})

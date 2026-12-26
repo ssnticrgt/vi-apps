@@ -53,7 +53,7 @@ button:disabled { opacity: .55; cursor: default } label.go { position: relative 
 
 /* the store */
 .hero { margin-bottom: 28px !important } .hero h1 { font-size: clamp(2.1rem, 5.6vw, 3.6rem); font-stretch: 122%; font-weight: 850; letter-spacing: -.015em; margin-bottom: 12px } .hero p { color: var(--dim); font-size: 1.12rem; margin: 0 }
-.posters { list-style: none; padding: 0; margin: 0 0 56px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px }
+.posters { list-style: none; padding: 0; margin: 0 0 56px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px }
 .posters a { position: relative; display: block; border-radius: 20px; overflow: hidden; color: #fff; text-decoration: none; aspect-ratio: 464/500; background: var(--panel) } .posters img { width: 100%; height: 100%; object-fit: cover; object-position: top; transition: transform .35s } .posters a:hover img { transform: scale(1.03) }
 .posters a > span { position: absolute; inset: auto 0 0; padding: 72px 22px 20px; background: linear-gradient(#0000, #000c 62%); display: grid; gap: 4px } .posters small { color: #ffffffd0 } .posters b { font-size: 1.4rem; line-height: 1.15; font-stretch: 112%; font-weight: 800; text-wrap: balance }
 .find { flex: 1 1 260px; max-width: 420px; margin-left: auto } .sort { flex: none }
@@ -159,3 +159,6 @@ code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; fon
 #users { margin-bottom: 40px } #users .stats { grid-template-columns: repeat(4, minmax(0, 1fr)) } #users .panel { margin-top: 20px } #users .panel .dim { margin-top: 16px }
 @media (max-width: 960px) { #users .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .natives { background: #ff8a8014; border-radius: 12px; padding: 16px 20px; margin-block: 16px } .natives ul { margin: 0; padding-left: 1.1em }
+.posters a { height: 100%; box-sizing: border-box } .posters b { font-size: 1.25rem } .posters i { font-style: normal; font-size: .9rem; line-height: 1.35; color: #ffffffd0 }
+.posters .bare img:last-of-type { width: 46%; aspect-ratio: 1; margin: 14% auto 0; border-radius: 23% }
+@media (max-width: 960px) and (min-width: 641px) { .posters { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
