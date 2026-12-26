@@ -1,7 +1,7 @@
 // Run by GitHub Actions: puts approved zips into releases here, exactly as they were approved, and tells the site how
 // often each was downloaded. Nothing in a zip is opened or run. What makers wrote never reaches a shell.
 import { createHash } from 'node:crypto'
-const SITE = process.env.SITE ?? 'https://vi-apps.vercel.app', KEY = process.env.SYNC_KEY, repo = process.env.GITHUB_REPOSITORY, hourly = process.env.EVERYTHING === 'true' || new Date().getMinutes() < 15
+const SITE = process.env.SITE ?? 'https://vi-apps.vercel.app', KEY = process.env.SYNC_KEY, repo = process.env.GITHUB_REPOSITORY
 if (!KEY) throw new Error('SYNC_KEY is missing')
 const site = async b => { const r = await fetch(SITE + '/api/sync', { method: b ? 'POST' : 'GET', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }, body: b && JSON.stringify(b) }); if (!r.ok) throw new Error(`the site: ${r.status}`); return r.json() }
 const git = async (path, method = 'GET', body, host = 'https://api.github.com') => {
@@ -11,6 +11,9 @@ const git = async (path, method = 'GET', body, host = 'https://api.github.com') 
   return r.status === 204 ? null : r.json()
 }
 const { n } = await fetch(SITE + '/api/queue').then(r => r.json())
+// Once an hour is enough, so the site's database can sleep. GitHub skips many runs, so it is the first run of an hour, whatever the minute.
+const before = await git(`/repos/${repo}/actions/workflows/publish.yml/runs?status=success&per_page=1`).catch(() => null), hour = t => Math.floor(new Date(t) / 36e5)
+const hourly = process.env.EVERYTHING === 'true' || !before?.workflow_runs?.[0] || hour(before.workflow_runs[0].run_started_at) !== hour(Date.now())
 let bad = 0
 if (n || hourly) for (const v of await site()) try {
   const b = new Uint8Array(await fetch(v.url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(`the zip: ${r.status}`))))

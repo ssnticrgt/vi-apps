@@ -151,7 +151,7 @@ test('an app from its maker to the game, and its next version', async () => {
   assert.match((await upload(ana)).result.errors[0], /higher version/)
   assert.equal((await upload(ana, m => json(m, j => j.version = '1.1'), '', {})).ok, true); assert.equal((await has()).version, '1.0')
   const two = Number((await boss.see('/dashboard/review')).text.match(/name="id" value="(\d+)"/)[1])
-  await boss('reject', { id: two, reason: 'It does not start' }); assert.match((await ana.see('/dashboard')).text, /It does not start/)
+  await boss('reject', { id: two, reason: 'It does not start' }); assert.match((await ana.see('/dashboard/apps')).text, /It does not start/)
 })
 test('a maker changes the page', async () => {
   assert.ok((await ana('image', null, { type: 'image/png', raw: Buffer.concat([readFileSync(T + 'icon.png'), enc('<script>')]) })).error, 'something after the picture')
@@ -241,7 +241,8 @@ test('a game makes an account, and nobody gets in with its code alone', async ()
 test('the dashboard: only one’s own, and what happens on the phone shows up', async () => {
   const dana = person(), eve = person(), g = game()
   await dana('join', { name: 'Dana', pass: 'long enough' }); await eve('join', { name: 'Eve_1', pass: 'long enough' })
-  for (const p of ['', '/apps', '/comments', '/test', '/new']) { assert.equal((await person().see('/dashboard' + p)).code, 303); assert.equal((await dana.see('/dashboard' + p)).code, 200, p) }
+  assert.equal((await dana.see('/dashboard')).code, 308); assert.ok(!(await dana.see('/dashboard/apps')).text.includes('Overview'))
+  for (const p of ['/apps', '/comments', '/test', '/new']) { assert.equal((await person().see('/dashboard' + p)).code, 303); assert.equal((await dana.see('/dashboard' + p)).code, 200, p) }
   for (const p of ['/review', '/people']) { assert.equal((await dana.see('/dashboard' + p)).code, 404); assert.equal((await boss.see('/dashboard' + p)).code, 200) }
   for (const p of ['', '/page', '/versions', '/comments', '/settings']) { assert.equal((await dana.see('/dashboard/app/apple_music_vi' + p)).code, 404); assert.equal((await boss.see('/dashboard/app/apple_music_vi' + p)).code, 200, p) }
   assert.equal((await dana.see('/test')).head.get('location'), '/dashboard/test'); assert.equal((await dana.see('/edit/tocai')).head.get('location'), '/dashboard/app/tocai/page')
@@ -314,4 +315,11 @@ test('a mod with an .asi from anybody waits for a person', async () => {
   const { url } = await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json()), r = await gil('submit', { url, page: PAGE }); assert.deepEqual(r.result?.errors, [])
   assert.ok(!(await fetch(at + '/catalog.json').then(r => r.json())).apps.some(a => a.id === 'gil_app')); assert.ok(!(await robot()).some(v => v.app === 'gil_app'))
   const p = (await boss.see('/dashboard/review')).text; assert.ok(p.includes('files/plugins/gil.asi') && p.includes('virustotal.com/gui/file/' + sha(asi)) && p.includes('did you check them?'))
+})
+test('opening the numbers gets the downloads from GitHub', async () => {
+  const { createServer } = await import('node:http'), d = await open(), boss = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' })
+  await d.q("insert into apps (id, status, name, subtitle, developer, category, description, icon) values ('app_store_vi', 'hidden', 'App Store VI', '', '', 'Utilities', '', 'img/logo.png') on conflict do nothing")
+  await d.q("delete from versions where app = 'app_store_vi'"); await d.q("insert into versions (app, version, notes, status, url, size, sha256, risk, found) values ('app_store_vi', '1.0', '', 'live', 'https://github.com/x/AppStoreVI-1.0.zip', 1, '', 'native', '{}')")
+  const r = createServer((q, s) => s.end(JSON.stringify([{ assets: [{ name: 'AppStoreVI-1.0.zip', download_count: 47 }] }]))); await new Promise(f => r.listen(0, '127.0.0.1', f)); process.env.GITHUB_API = `http://127.0.0.1:${r.address().port}`
+  try { assert.match((await boss.see('/dashboard/store')).text, /Downloads<[^]{0,40}47/) } finally { delete process.env.GITHUB_API; r.close(); r.closeAllConnections() }
 })
