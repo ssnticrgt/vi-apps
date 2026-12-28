@@ -9,6 +9,7 @@ import { place, address, split } from '../lib/links.mjs'
 import { rich } from '../lib/page.mjs'
 import { ours } from '../lib/files.mjs'
 import { open } from '../lib/db.mjs'
+import * as image from '../lib/image.mjs'
 import { sha } from '../lib/auth.mjs'
 const T = 'template/my_app/', enc = s => new TextEncoder().encode(s)
 const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.id = 'dice_app'; j.name = 'Dice' }); return m }
@@ -340,7 +341,21 @@ test('announcements: from who runs the site to every game', async () => {
   for (let i = 0; i < 4; i++) assert.equal((await boss('announce', { ...good, app: '', title: 'n' + i })).again, true); assert.match((await boss('announce', good)).error, /Five are out/)
   assert.deepEqual((await cat()).news.map(x => x.title), ['n3', 'n2', 'n1', 'n0', 'Más apps hoy'])
   assert.equal((await eve('unannounce', { id: n.id })).code, 403); assert.equal((await boss('unannounce', { id: n.id })).again, true); assert.match((await boss('unannounce', { id: n.id })).error, /over already/); assert.equal((await cat()).news.length, 4)
-  await d.q('drop table news'); assert.ok((await cat()).apps.length); await d.q((await import('../lib/db.mjs')).SCHEMA.split(';\n').find(s => s.includes('exists news')))
+  await d.q('drop table news'); assert.ok((await cat()).apps.length); for (const x of (await import('../lib/db.mjs')).SCHEMA.split(';\n').filter(s => /(exists|table) news/.test(s))) await d.q(x)
+})
+test('an announcement has a page, which can be changed', async () => {
+  const d = await open(); await d.q('delete from limits'); const boss = person(), eve = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' }); assert.ok((await eve('join', { name: 'eve_four', pass: 'long enough' })).ok)
+  const cat = () => fetch(at + '/catalog.json').then(r => r.json()), pic = k => { const [w, h] = image.SIZES[k], b = Buffer.alloc(57); b.writeUInt32BE(0x89504e47); b.writeUInt32BE(0x0d0a1a0a, 4); b.writeUInt32BE(13, 8); b.write('IHDR', 12); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b.write('IEND', 37); return image.keep(b) }
+  const cover = await pic('cover'), wide = await pic('wide'), shot = await pic('shot'), good = { title: 'Big one', body: 'Look', days: '3', cover, shots: JSON.stringify([wide, shot]), info: 'First.\n\n\n\nSecond 🎉', label0: 'Discord', url0: 'https://discord.gg/abc', url2: 'www.example.com/a?b=1' }
+  for (const [k, v, w] of [['info', 'x'.repeat(3001), /3000/], ['url0', 'javascript:alert(1)', /Link 1/], ['url1', 'http://a.com', /Link 2/], ['label3', 'no address', /Link 4/], ['label0', 'x'.repeat(41), /40 letters/], ['cover', wide, /not there any more/], ['cover', '../x', /not right/], ['shots', JSON.stringify([cover]), /not there any more/], ['shots', '{', /not right/], ['shots', JSON.stringify(Array(9).fill(shot)), /not right/]]) assert.match((await boss('announce', { ...good, [k]: v })).error ?? '', w, k + ' ' + v.slice(0, 20))
+  assert.equal((await boss('announce', good)).again, true)
+  const n = (await cat()).news[0]; assert.deepEqual([n.cover, n.shots, n.info, n.links], [cover, [wide, shot], 'First.\n\nSecond 🎉', [{ label: 'Discord', url: 'https://discord.gg/abc' }, { label: 'example.com', url: 'https://www.example.com/a?b=1' }]])
+  const p = await boss.see('/dashboard/announce/' + n.id); assert.equal(p.code, 200); assert.ok(p.text.includes('value="https://discord.gg/abc"') && p.text.includes('Second'))
+  assert.equal((await eve.see('/dashboard/announce/' + n.id)).code, 404); assert.equal((await boss.see('/dashboard/announce/99999')).code, 404); assert.equal((await eve('reannounce', { ...good, id: n.id })).code, 403)
+  await image.sweep(); await d.q("update images set created = now() - interval '2 days'"); await image.sweep(); assert.ok(await image.read(shot.slice(7, -4)), 'its pictures stay')
+  assert.match((await boss('reannounce', { ...good, id: n.id, title: 'Bigger', cover: '', label0: '', url0: '', app: 'apple_music_vi' })).said, /Saved/)
+  const m = (await cat()).news[0]; assert.deepEqual([m.id, m.title, m.cover, m.links.length, m.app, m.until], [n.id, 'Bigger', undefined, 1, 'apple_music_vi', n.until])
+  assert.ok((await boss('unannounce', { id: n.id })).again); assert.match((await boss('reannounce', { ...good, id: n.id })).error, /over already/); assert.equal((await boss.see('/dashboard/announce/' + n.id)).code, 404)
 })
 test('a mod with an .asi from anybody waits for a person', async () => {
   await (await open()).q('delete from limits'); const gil = person(), boss = person(); assert.ok((await gil('join', { name: 'gil_mods', pass: 'long enough' })).ok); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' })
@@ -400,4 +415,61 @@ test('Apple Music VI goes first and the newest with it, on the site and in the g
   const j = await fetch(at + '/catalog.json').then(r => r.json()), ids = new Set(j.apps.flatMap(a => [a.id, ...(a.apps ?? []).map(p => p.id)])), pics = new Map(j.apps.map(a => [a.id, a.cover]))
   for (const t of [...j.front.today, ...j.front.apps.featured, ...j.front.games.featured]) if (t.app) assert.ok(ids.has(t.app) && (t.image || pics.get(t.app)), t.app)
   const h = await fetch(at + '/').then(r => r.text()), row = h.slice(h.indexOf('class="posters"'), h.indexOf('id="apps"')); assert.equal(/href="([^"]+)"/.exec(row)[1], '/app/apple_music_vi'); assert.equal(row.split('<li>').length, 5)
+})
+test('what a release is and where its files go', async () => {
+  const w = await import('../tools/wrap.mjs'), of = l => w.roots(l).map(r => [r.at, r.loose])
+  for (const [s, r] of [['https://github.com/ana/my-mod/releases/tag/v1', 'ana/my-mod'], ['github.com/ana/my-mod.git', 'ana/my-mod'], ['ana/my-mod', 'ana/my-mod'], ['https://evil.com/ana/my-mod', null], ['ana/..', null], ['ana', null], ['a b/c', null]]) assert.equal(w.repoOf(s), r, s)
+  for (const [t, n, v] of [['v1.4.1', 'Mod-1.4.1-win64.zip', '1.4.1'], ['v1.2', 'gta6-mod.zip', '1.2'], ['v2', '', '2'], ['pack-7', 'Radio-v1.0.1.zip', '1.0.1'], ['v3.1-beta2', 'x.zip', '3.1 beta 2'], ['latest', 'mod.zip', null]]) assert.equal(w.versionOf(t, n), v, t + n)
+  assert.equal(w.pattern('Mod-1.4.1-win64.zip'), w.pattern('Mod-1.10-win64.zip')); assert.notEqual(w.pattern('Mod-1.0.zip'), w.pattern('Other-1.0.zip')); assert.notEqual(w.pattern('gta6.zip'), w.pattern('gta5.zip'))
+  assert.deepEqual(of(['M-1.0/scripts/a.luau', 'M-1.0/run/plugins/b.asi', 'M-1.0/source/plugins/c.asi', 'M-1.0/README.md']), [['M-1.0/', ''], ['M-1.0/run/', '']])
+  assert.deepEqual(of(['a.luau', 'a/x.opus']), [['', 'scripts']]); assert.deepEqual(of(['README.md', 'b.asi', 'b.ini']), [['', 'plugins']]); assert.deepEqual(of(['README.md', 'Setup.exe']), [])
+  assert.ok(w.same(w.roots(['M-2.0/scripts/a.luau']), [{ at: 'M-*/', loose: '' }])); assert.equal(w.same(w.roots(['else/scripts/a.luau']), [{ at: 'M-*/', loose: '' }]), null)
+  const f = await w.unpack('x.zip', await writeZip([['scripts/a.luau', enc('g.phone.app_add("my_app1", "A")')], ['scripts/phone_kit_runtime.luau', enc('x')], ['LICENSE', enc('MIT')]])), g = w.gather(f, w.roots([...f.keys()]))
+  assert.deepEqual([[...g.own.keys()], g.theirs, [...g.law.keys()], await w.guess(g.own)], [['scripts/a.luau'], ['scripts/phone_kit_runtime.luau'], ['LICENSE'], { apps: ['my_app1'], plugins: ['vise-luau.asi'] }])
+})
+test('an app on GitHub: only its maker’s, and new releases come in by themselves', async () => {
+  const { createServer } = await import('node:http'), w = await import('../tools/wrap.mjs'), d = await open(); await d.q('delete from limits')
+  const has = new Map(), hits = [], r = createServer((q, s) => { const u = decodeURIComponent(q.url); hits.push(u); const b = has.get(u); s.writeHead(b ? 200 : 404); s.end(b ?? '') }); await new Promise(f => r.listen(0, '127.0.0.1', f))
+  for (const k of ['GITHUB_RAW', 'GITHUB_API', 'GITHUB_WEB']) process.env[k] = `http://127.0.0.1:${r.address().port}`
+  try {
+    const boss = person(), kim = person(), eve = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' }); for (const [p, n] of [[kim, 'kim_mods'], [eve, 'eve_mods']]) assert.ok((await p('join', { name: n, pass: 'long enough' })).ok)
+    const icon = new Uint8Array(readFileSync(T + 'icon.png')), files = (v, more = []) => writeZip([[`Kim-${v}/scripts/kim.luau`, enc(`app_add("kim_app") -- ${v}`)], [`Kim-${v}/README.md`, enc('x')], ...more])
+    const rel = async (tag, v, b) => { has.set(`/kim/mod/releases/download/${tag}/Kim-${v}.zip`, b ?? await files(v)); return { tag, body: `## New\n**Faster** ${v}`, assets: [{ id: has.size, name: `Kim-${v}.zip`, size: 900 }, { id: 9000, name: 'Other-9.0.zip', size: 5 }] } }
+    const robot = b => fetch(at + '/api/sync', { method: 'POST', headers: { authorization: 'Bearer dev', 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json()), now = (...list) => ({ app: 'kim_app', id: 77, name: 'kim/mod', list })
+    const rows = () => d.q("select version, status, notes, found from versions where app = 'kim_app' order by id"), note = async () => (await d.q("select note from repos where app = 'kim_app'"))[0]?.note, live = v => d.q("update versions set status = 'live' where app = 'kim_app' and version = $1", [v]).then(() => d.q("update apps set status = 'live', version = $1 where id = 'kim_app'", [v]))
+    // the code is the account's own, and only the main branch counts
+    const k = await kim('github', { repo: 'kim/mod' }), e = await eve('github', { repo: 'kim/mod' }); assert.ok(!k.proven && k.code !== e.code); has.set('/kim/mod/HEAD/vi-apps.txt', k.code + '\n')
+    assert.ok((await kim('github', { repo: 'kim/mod' })).proven); assert.ok(!(await eve('github', { repo: 'kim/mod' })).proven); assert.ok((await kim('github', { repo: '../x' })).error)
+    const one = await rel('v1.0', '1.0'), q = '/api/repo-file?repo=kim/mod&tag=v1.0&name=Kim-1.0.zip'
+    assert.equal((await kim.see(q)).code, 200); assert.equal((await eve.see(q)).code, 403); assert.equal((await person().see(q)).code, 403); assert.equal((await kim.see('/api/repo-file?repo=kim/mod&tag=v1.0&name=../../x.exe')).code, 403)
+    // sent by hand the first time
+    const f = await w.unpack('Kim-1.0.zip', await files('1.0')), from = w.roots([...f.keys()]), z = await writeZip(w.wrap(w.gather(f, from), { id: 'kim_app', name: 'Kim', version: '1.0', plugin: 'vise-luau.asi', phone_app: 'kim_app' }, icon))
+    const g = { repo: 'kim/mod', id: 77, tag: 'v1.0', file: one.assets[0].id, asset: 'Kim-*.zip', setup: { from: from.map(r => ({ at: w.pattern(r.at), loose: r.loose })), plugin: 'vise-luau.asi', phone_app: 'kim_app' } }, up = async p => { const t = await p('ticket'); return (await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json())).url }
+    assert.match((await eve('submit', { url: await up(eve), page: PAGE, github: g })).error, /code is not in/); assert.ok((await kim('submit', { url: await up(kim), page: PAGE, github: { ...g, setup: { ...g.setup, plugin: '../x' } } })).error)
+    assert.deepEqual((await kim('submit', { url: await up(kim), page: PAGE, github: g })).result?.errors, []); assert.match((await boss.see('/dashboard/review')).text, /From GitHub:[^]{0,120}kim\/mod/)
+    assert.equal((await fetch(at + '/api/sync?repos')).status, 403); assert.deepEqual(await fetch(at + '/api/sync?repos', { headers: { authorization: 'Bearer dev' } }).then(r => r.json()), [{ app: 'kim_app', repo: 'kim/mod', id: 77 }])
+    // nothing new, nothing done; a new one while the first still waits takes its place
+    assert.equal((await robot({ release: now(one) })).new, false); const two = await rel('v1.1', '1.1'); assert.equal((await robot({ release: now(two, one) })).new, true)
+    let l = await rows(); assert.deepEqual(l.map(v => [v.version, v.status, v.notes]), [['1.1', 'pending', 'New\nFaster 1.1']]); assert.equal(l[0].found.from.auto, true); assert.equal((await robot({ release: now(two, one) })).new, false)
+    await d.q("update versions set found = jsonb_set(found, '{page}', '{\"name\": \"Kim 2\"}') where app = 'kim_app'"); const half = await rel('v1.1.5', '1.1.5'); assert.equal((await robot({ release: now(half, two) })).new, true); assert.deepEqual((await rows()).map(v => [v.version, v.found.page]), [['1.1.5', { name: 'Kim 2' }]]); assert.ok((await kim('recheck', { app: 'kim_app', now: now(half) })).again); assert.equal(await note(), '')
+    const page = (await d.q("select name, icon, description from apps where id = 'kim_app'"))[0]; await live('1.1.5')
+    // another mod of the same repository in the newest release is not mistaken for it
+    assert.equal((await robot({ release: now({ tag: 'other-9', body: '', assets: [{ id: 9001, name: 'Other-9.0.zip', size: 5 }] }, two) })).new, false); assert.equal((await rows()).length, 1)
+    // a version sent by hand waits: the release comes after it
+    await d.q("insert into versions (app, version, status, url, size, sha256, risk) values ('kim_app', '1.2', 'pending', 'x', 1, '', 'safe')"); const three = await rel('v1.3', '1.3')
+    assert.equal((await robot({ release: now(three, two) })).new, false); assert.match(await note(), /1\.2 has been looked at/); await d.q("delete from versions where version = '1.2' and app = 'kim_app'"); assert.equal((await robot({ release: now(three, two) })).new, true); assert.equal(await note(), ''); await live('1.3')
+    assert.deepEqual((await d.q("select name, icon, description from apps where id = 'kim_app'"))[0], page)
+    // what cannot be taken is said once, and is not asked for again
+    const old = await rel('v1.2.5', '1.2.5'); await robot({ release: now(old) }); assert.match(await note(), /not newer than version 1\.3/)
+    const moved = await rel('v1.4', '1.4', await writeZip([['new place/scripts/kim.luau', enc('x')]])); await robot({ release: now(moved) }); assert.match(await note(), /not where they were/); const n = hits.length; await robot({ release: now(moved) }); assert.equal(hits.length, n); assert.match((await kim.see('/dashboard/app/kim_app/versions')).text, /Needs a look[^]*not where they were/)
+    const bad = await rel('v1.5', '1.5', await files('1.5', [['Kim-1.5/scripts/run.exe', enc('x')]])); await robot({ release: now(bad) }); assert.match(await note(), /trusted makers/); assert.equal((await rows()).length, 2)
+    // the code is gone, or it is another repository by the same name: nothing is taken. It may be renamed
+    const six = await rel('v1.6', '1.6'); has.set('/kim/mod/HEAD/vi-apps.txt', e.code); await robot({ release: now(six) }); assert.match(await note(), /not in the repository/)
+    has.set('/kim/mod/HEAD/vi-apps.txt', k.code); assert.equal((await robot({ release: { ...now(six), id: 78 } })).new, false); assert.match(await note(), /another repository/); await robot({ release: { app: 'kim_app', gone: true } }); assert.match(await note(), /private now/)
+    has.set('/kim/renamed/HEAD/vi-apps.txt', k.code); has.set('/kim/renamed/releases/download/v1.6/Kim-1.6.zip', has.get('/kim/mod/releases/download/v1.6/Kim-1.6.zip')); assert.equal((await robot({ release: { ...now(six), name: 'kim/renamed' } })).new, true); assert.equal((await d.q("select repo from repos where app = 'kim_app'"))[0].repo, 'kim/renamed')
+    // even of who runs the site, what comes by itself waits; and "Check now" is only its maker's
+    await d.q("update apps set owner = (select id from users where name = 'santicrgt') where id = 'kim_app'"); const mine = (await boss('github', { repo: 'kim/renamed' })).code; has.set('/kim/renamed/HEAD/vi-apps.txt', mine); const seven = await rel('v1.7', '1.7'); has.set('/kim/renamed/releases/download/v1.7/Kim-1.7.zip', has.get('/kim/mod/releases/download/v1.7/Kim-1.7.zip'))
+    assert.ok((await kim('recheck', { app: 'kim_app', now: { ...now(seven), name: 'kim/renamed' } })).error); assert.ok((await boss('recheck', { app: 'kim_app', now: { ...now(seven), name: 'kim/renamed' } })).again); l = await rows(); assert.deepEqual([l.at(-1).version, l.at(-1).status], ['1.7', 'pending'])
+    assert.ok((await kim('disconnect', { app: 'kim_app' })).error); assert.ok((await boss('disconnect', { app: 'kim_app' })).again); assert.equal(await note(), undefined)
+  } finally { for (const k of ['GITHUB_RAW', 'GITHUB_API', 'GITHUB_WEB']) delete process.env[k]; r.close(); r.closeAllConnections() }
 })

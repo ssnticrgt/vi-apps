@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 const SITE = process.env.SITE ?? 'https://vi-apps.vercel.app', KEY = process.env.SYNC_KEY, repo = process.env.GITHUB_REPOSITORY
 if (!KEY) throw new Error('SYNC_KEY is missing')
-const site = async b => { const r = await fetch(SITE + '/api/sync', { method: b ? 'POST' : 'GET', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }, body: b && JSON.stringify(b) }); if (!r.ok) throw new Error(`the site: ${r.status}`); return r.json() }
+const site = async (b, more = '') => { const r = await fetch(SITE + '/api/sync' + more, { method: b ? 'POST' : 'GET', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }, body: b && JSON.stringify(b) }); if (!r.ok) throw new Error(`the site: ${r.status}`); return r.json() }
 const git = async (path, method = 'GET', body, host = 'https://api.github.com') => {
   const zip = body instanceof Uint8Array, r = await fetch(host + path, { method, body: zip ? body : body && JSON.stringify(body), headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'vi-apps-robot', ...(zip && { 'content-type': 'application/zip' }) } })
   if (r.status === 404 && method === 'GET') return null
@@ -26,6 +26,11 @@ if (n || hourly) for (const v of await site()) try {
   if (!(await site({ id: v.id, url: a.browser_download_url })).ok) throw new Error('the site did not take it')
   console.log('published', tag)
 } catch (e) { bad++; console.error(v.app, e.message) }
+if (hourly) for (const a of await site(null, '?repos')) try { // apps whose maker connected a repository: what it has now. The site takes what is new
+  const at = `/repos/${a.repo}`, r = await git(at), l = r && await git(`/repos/${r.full_name}/releases?per_page=10`)
+  const release = r ? { app: a.app, id: r.id, name: r.full_name, list: l.filter(x => !x.draft && !x.prerelease).map(x => ({ tag: x.tag_name, body: (x.body ?? '').slice(0, 5000), assets: x.assets.slice(0, 60).map(f => ({ id: f.id, name: f.name, size: f.size })) })) } : { app: a.app, gone: true }
+  if ((await site({ release })).new) console.log('came in', a.app)
+} catch (e) { bad++; console.error(a.app, e.message) }
 if (hourly) {
   const counts = {}
   for (let p = 1; p < 50; p++) { const l = await git(`/repos/${repo}/releases?per_page=100&page=${p}`); for (const r of l) for (const a of r.assets) counts[a.name] = a.download_count; if (l.length < 100) break }

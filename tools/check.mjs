@@ -6,10 +6,10 @@ export const FORMAT = 1
 export const KINDS = ['Business', 'Casino', 'Finance', 'Games', 'Lifestyle', 'Music', 'News', 'Photo', 'Shopping', 'Simulation', 'Social', 'Travel', 'Utilities', 'Weather']
 export const MOST = 50 << 20 // of the zip; makers on the trusted list may go over it
 const FIELDS = { name: [40, 'the name of your app'], subtitle: [60, 'what it does, in a few words'] }
-const PLAIN = /\.(luau|json|html|css|js|png|jpe?g|webp|svg|gif|wav|mp3|ogg|txt|md|toml|ini|ttf|otf|woff2?)$/i
-const NATIVE = /\.(dll|asi)$/i
+const PLAIN = /\.(luau|json|html|css|js|png|jpe?g|webp|svg|gif|wav|mp3|ogg|opus|txt|md|toml|ini|ttf|otf|woff2?)$/i
+export const NATIVE = /\.(dll|asi)$/i
 // what the store and the runner themselves are made of
-const THEIRS = /^(scripts\/(app_store_vi|phone_kit\/sdk|phone_kit_runtime\.luau)|plugins\/(AppStoreVI|PhoneKit|phone-kit|vise)|mods\/vc-network-apps\.txt)/i
+export const THEIRS = /^(scripts\/(app_store_vi|phone_kit\/sdk|phone_kit_runtime\.luau)|plugins\/(AppStoreVI|PhoneKit|phone-kit|vise)|mods\/vc-network-apps\.txt)/i
 export const goodId = s => /^[a-z][a-z0-9_]{1,39}$/.test(s)
 export const goodVersion = s => typeof s === 'string' && /^\d+(\.\d+){0,3}( ?(alpha|beta)( ?\d+)?)?$/.test(s)
 export function newer(a, b) { // is a after b

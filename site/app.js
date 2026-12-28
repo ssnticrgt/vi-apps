@@ -130,13 +130,17 @@ function adjust(name) {
 }
 // ---- the page of an app being changed, and how it will look on the phone
 export const own = new Map() // pictures that are only in the zip so far: name, address
-const src = n => own.get(n) ?? '/' + n, editor = $('.editor form'), shots = $('#shotlist'), saved = () => { if (editor.dataset.do) tell('Press Save to keep it.') }
+const src = n => own.get(n) ?? '/' + n, editor = $('.editor form'), shots = $('#shotlist'), saved = () => { if (editor.dataset.do && editor.dataset.do !== 'announce') tell('Press Save to keep it.') }
 const list = () => JSON.parse(editor.elements.shots.value || '[]')
+// Whatever has a data-v shows that field of the form.
 function paint() {
-  const s = $('.screen'), v = n => editor.elements[n].value.trim(), put = (n, t) => $(`[data-v=${n}]`, s).textContent = t
-  for (const n of ['icon', 'cover']) { const i = $(`[data-v=${n}]`, s); i.hidden = !v(n); if (v(n)) i.src = src(v(n)) }
-  put('name', v('name') || 'Name'); put('subtitle', v('subtitle')); put('description', v('description')); put('developer', v('developer') || s.dataset.by); put('category', v('category'))
-  $('[data-v=shots]', s).replaceChildren(...list().map(n => { const i = new Image(); i.src = src(n); i.alt = ''; if (WIDE.test(n)) i.className = 'wide'; return i }))
+  const by = $('.screen')?.dataset.by, no = { name: 'Name', developer: by }
+  for (const t of $$('.look [data-v]')) {
+    const n = t.dataset.v, v = editor.elements[n]?.value?.trim() ?? ''
+    if (t.localName === 'img') { t.hidden = !v; if (v) t.src = src(v) }
+    else if (n === 'shots') t.replaceChildren(...list().map(n => { const i = new Image(); i.src = src(n); i.alt = ''; if (WIDE.test(n)) i.className = 'wide'; return i }))
+    else if (editor.elements[n]) t.textContent = v || t.dataset.no || no[n] || ''
+  }
 }
 function shotList() {
   shots.replaceChildren(...list().map(n => {

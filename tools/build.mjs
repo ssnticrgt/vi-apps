@@ -8,7 +8,7 @@ import { frontPage, KINDS } from '../lib/apps.mjs'
 rmSync('dist', { recursive: true, force: true })
 mkdirSync('dist/front', { recursive: true })
 for (const f of ['app.js', 'link.js', 'notify.js', 'announce.js', 'sw.js', 'app.webmanifest', 'style.css', 'img', 'font']) cpSync(`site/${f}`, `dist/${f}`, { recursive: true })
-for (const f of ['submit', 'tryout', 'release']) await build({ entryPoints: [`site/${f}.js`], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: `dist/${f}.js`, logLevel: 'error' })
+for (const f of ['submit', 'tryout', 'release', 'repo']) await build({ entryPoints: [`site/${f}.js`], bundle: true, format: 'esm', minify: true, target: 'es2022', external: ['/app.js'], outfile: `dist/${f}.js`, logLevel: 'error' })
 for (const n of [1, 2, 3]) cpSync(`template/shot${n}.png`, `dist/img/template${n}.png`)
 for (const [f, b] of frontPage().pictures) writeFileSync(`dist/${f}`, b)
 const page = (path, title, about, body, more = '') => writeFileSync(`dist${path}.html`, make(path, title, about, body).replace('</head>', more + '</head>'))
@@ -79,7 +79,8 @@ ${spec([['id', 'The name of the folder. It never changes', 1], ['name', 'Up to 4
       phone_kit\\apps\\my_mod\\...</pre>
 <pre>"restart": true,
 "mod": { "plugin": "phone-kit.asi", "phone_app": "pk_my_mod", "label": "the words under its icon" }</pre>
-<p><code>plugin</code> is what your mod needs: <code>phone-kit.asi</code> or <code>vise-luau.asi</code>. These reach the game, so we look at them more closely. Mods with <code>.dll</code> or <code>.asi</code> files can be uploaded too, in <code>files\\mods</code> or <code>files\\plugins</code>. Link their source code if you can: it makes the review faster. Programs and installers (<code>.exe</code>, <code>.bat</code>) are only taken from trusted makers: ask on <a href="${e(site.discord)}">Discord</a> first.</p></section>
+<p><code>plugin</code> is what your mod needs: <code>phone-kit.asi</code> or <code>vise-luau.asi</code>. These reach the game, so we look at them more closely. Mods with <code>.dll</code> or <code>.asi</code> files can be uploaded too, in <code>files\\mods</code> or <code>files\\plugins</code>. Link their source code if you can: it makes the review faster. Programs and installers (<code>.exe</code>, <code>.bat</code>) are only taken from trusted makers: ask on <a href="${e(site.discord)}">Discord</a> first.</p>
+<h3 id="github">It is on GitHub</h3><p>Then leave your folders as they are. In <a href="/dashboard/new">Upload a new app</a>, paste the address of your repository: we take the file of its newest release, find <code>plugins</code>, <code>scripts</code> and <code>mods</code> in it and make the package. You add an icon, pictures and words.</p><p>From then on each release you publish comes in by itself and waits for review. Give releases a version, such as <code>v1.2</code>, and keep naming the file the same way. Pre-releases are left alone.</p></section>
 <section id="rules"><h2>Rules</h2><p>We may turn an app down or take it off. If someone shared your work here, tell us on <a href="${e(site.discord)}">Discord</a> and it goes.</p>
 <div class="rules"><div class="panel"><h3>Do</h3><ul><li>Send what you made, or have permission to share</li><li>Do what your page says, and nothing else</li><li>Keep it for story mode</li><li>Stay under 50 MB</li></ul></div><div class="panel"><h3>Do not</h3><ul><li>Ask for passwords or payments</li><li>Download programs or hide code</li><li>Send anything sexual or hateful</li><li>Use real private people</li></ul></div></div></section>
 <section id="accounts"><h2>Your account and your data</h2><p>No email, no tracking, no ads.</p>

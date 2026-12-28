@@ -1,4 +1,4 @@
-// An announcement as it will be in the game, while it is written.
-const f = document.querySelector('form[data-do=announce]')
-const paint = () => { for (const [k, no] of [['title', 'Title'], ['body', 'Text']]) document.querySelector(`.toast-game [data-v=${k}]`).textContent = f.elements[k].value.trim() || no }
+// The links and the app of an announcement in its preview. The rest is app.js.
+const f = document.querySelector('.editor form'), to = document.querySelector('[data-v=links]')
+const paint = () => to.replaceChildren(...[f.elements.app.value && f.elements.app.selectedOptions[0].text, ...[0, 1, 2, 3].map(i => f.elements['label' + i].value.trim() || f.elements['url' + i].value.trim().replace(/^https:\/\/(www\.)?/, '').split('/')[0])].filter(Boolean).map(t => Object.assign(document.createElement('li'), { textContent: t })))
 f.addEventListener('input', paint); paint()
