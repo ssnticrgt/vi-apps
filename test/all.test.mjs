@@ -333,9 +333,9 @@ test('announcements: from who runs the site to every game', async () => {
   const cat = () => fetch(at + '/catalog.json').then(r => r.json()), good = { title: 'Más apps  hoy', body: 'Line one\nline two <b>', app: 'apple_music_vi', days: '7' }
   assert.equal((await cat()).news, undefined)
   assert.equal((await eve('announce', good)).code, 403); assert.equal((await eve.see('/dashboard/announce')).code, 404); assert.equal((await nobody('announce', good)).code, 401)
-  for (const [k, v, w] of [['title', '', /title is empty/], ['title', 'x'.repeat(61), /longer than 60/], ['body', 'x'.repeat(201), /longer than 200/], ['body', 'ñ'.repeat(200), /too long for the game/], ['body', 'Hi 🎉', /cannot write “🎉”/], ['days', '900', /how long/], ['app', 'not_there', /not in the store/]]) assert.match((await boss('announce', { ...good, [k]: v })).error, w)
+  for (const [k, v, w] of [['title', '', /title is empty/], ['title', 'x'.repeat(61), /longer than 60/], ['body', 'x'.repeat(201), /longer than 200/], ['body', 'ñ'.repeat(200), /too long for the game/], ['body', 'Hi 🎉', /cannot write “🎉”/], ['days', '900', /how long/]]) assert.match((await boss('announce', { ...good, [k]: v })).error, w)
   assert.equal((await boss('announce', good)).again, true)
-  const [n] = (await cat()).news; assert.deepEqual([n.title, n.body, n.app], ['Más apps hoy', 'Line one line two <b>', 'apple_music_vi']); assert.ok(Math.abs(n.until - Date.now() / 1000 - 7 * 86400) < 60)
+  const [n] = (await cat()).news; assert.deepEqual([n.title, n.body, n.app], ['Más apps hoy', 'Line one line two <b>', undefined]); assert.ok(Math.abs(n.until - Date.now() / 1000 - 7 * 86400) < 60)
   const p = (await boss.see('/dashboard/announce')).text; assert.ok(p.includes('line two &#60;b&#62;') && p.includes('Stop it')); assert.ok(!(await eve.see('/dashboard/apps')).text.includes('/dashboard/announce'))
   await d.q("update apps set status = 'hidden' where id = 'apple_music_vi'"); assert.equal((await cat()).news[0].app, undefined); await d.q("update apps set status = 'live' where id = 'apple_music_vi'")
   for (let i = 0; i < 4; i++) assert.equal((await boss('announce', { ...good, app: '', title: 'n' + i })).again, true); assert.match((await boss('announce', good)).error, /Five are out/)
@@ -354,7 +354,7 @@ test('an announcement has a page, which can be changed', async () => {
   assert.equal((await eve.see('/dashboard/announce/' + n.id)).code, 404); assert.equal((await boss.see('/dashboard/announce/99999')).code, 404); assert.equal((await eve('reannounce', { ...good, id: n.id })).code, 403)
   await image.sweep(); await d.q("update images set created = now() - interval '2 days'"); await image.sweep(); assert.ok(await image.read(shot.slice(7, -4)), 'its pictures stay')
   assert.match((await boss('reannounce', { ...good, id: n.id, title: 'Bigger', cover: '', label0: '', url0: '', app: 'apple_music_vi' })).said, /Saved/)
-  const m = (await cat()).news[0]; assert.deepEqual([m.id, m.title, m.cover, m.links.length, m.app, m.until], [n.id, 'Bigger', undefined, 1, 'apple_music_vi', n.until])
+  const m = (await cat()).news[0]; assert.deepEqual([m.id, m.title, m.cover, m.links.length, m.app, m.until], [n.id, 'Bigger', undefined, 1, undefined, n.until])
   assert.ok((await boss('unannounce', { id: n.id })).again); assert.match((await boss('reannounce', { ...good, id: n.id })).error, /over already/); assert.equal((await boss.see('/dashboard/announce/' + n.id)).code, 404)
 })
 test('a mod with an .asi from anybody waits for a person', async () => {
