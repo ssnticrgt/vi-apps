@@ -1,4 +1,6 @@
-import { check, RISK } from '../tools/check.mjs'
+import { put } from '@vercel/blob/client'
+import { check, RISK, MOST } from '../tools/check.mjs'
+import { github } from './github.js'
 import { post, me } from '/app.js'
 const $ = i => document.getElementById(i), drop = $('drop'), zip = $('zip'), out = $('result'), sent = $('sent')
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n }
@@ -13,14 +15,22 @@ async function show() {
   if (Date.now() < until && !document.hidden) timer = setTimeout(show, 4000)
 }
 const watch = () => { until = Date.now() + 10 * 60000; show() }
+// up to 4 MB in one piece; a larger one is uploaded first
+async function send(file) {
+  if (file.size <= 4 << 20) return fetch('/api/test', { method: 'POST', headers: { 'content-type': 'application/zip' }, body: file }).then(r => r.json())
+  const t = await post('ticket', {}); if (t.error) return t
+  out.replaceChildren(el('p', `Sending ${file.name}…`, 'note'))
+  const { url } = t.token ? await put(t.path, file, { access: 'public', token: t.token, contentType: 'application/zip' }) : await fetch(t.put, { method: 'POST', body: file }).then(r => r.json())
+  return post('trial', { url })
+}
 async function look(file) {
   out.replaceChildren(el('p', `Checking ${file.name}…`, 'note'))
   const m = await me; let r
   try {
-    if (file.size > 4 << 20) r = { errors: ['Larger than 4 MB. Copy the folder into VODKA\\scripts\\app_store_vi\\apps yourself.'], warnings: [] }
+    if (file.size > MOST) r = { errors: ['Larger than 50 MB. Copy the folder into VODKA\\scripts\\app_store_vi\\apps yourself.'], warnings: [] }
     else {
       r = await check(new Uint8Array(await file.arrayBuffer()), { trusted: !!m.trusted, test: true })
-      if (r.ok) { const s = await fetch('/api/test', { method: 'POST', headers: { 'content-type': 'application/zip' }, body: file }).then(r => r.json()); if (s.error) r = { errors: [s.error], warnings: [] }; else if (!s.ok) r = s.result }
+      if (r.ok) { const s = await send(file); if (s.error) r = { errors: [s.error], warnings: [] }; else if (!s.ok) r = s.result }
     }
   } catch { r = { errors: ['It could not be sent. Try again.'], warnings: [] } }
   const good = r.ok && !r.errors.length, box = el('section', '', 'result ' + (good ? 'good' : 'bad'))
@@ -36,3 +46,4 @@ drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) look(e.dataTra
 // coming back from the game: what happened there shows at once
 document.addEventListener('visibilitychange', () => { if (!document.hidden) show() })
 show()
+github({ look, test: true })

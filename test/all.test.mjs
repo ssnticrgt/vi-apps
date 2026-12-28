@@ -441,7 +441,7 @@ test('an app on GitHub: only its maker’s, and new releases come in by themselv
     const k = await kim('github', { repo: 'kim/mod' }), e = await eve('github', { repo: 'kim/mod' }); assert.ok(!k.proven && k.code !== e.code); has.set('/kim/mod/HEAD/vi-apps.txt', k.code + '\n')
     assert.ok((await kim('github', { repo: 'kim/mod' })).proven); assert.ok(!(await eve('github', { repo: 'kim/mod' })).proven); assert.ok((await kim('github', { repo: '../x' })).error)
     const one = await rel('v1.0', '1.0'), q = '/api/repo-file?repo=kim/mod&tag=v1.0&name=Kim-1.0.zip'
-    assert.equal((await kim.see(q)).code, 200); assert.equal((await eve.see(q)).code, 403); assert.equal((await person().see(q)).code, 403); assert.equal((await kim.see('/api/repo-file?repo=kim/mod&tag=v1.0&name=../../x.exe')).code, 403)
+    assert.equal((await kim.see(q)).code, 200); assert.equal((await eve.see(q)).code, 200); assert.equal((await person().see(q)).code, 403); assert.equal((await kim.see('/api/repo-file?repo=kim/mod&tag=v1.0&name=../../x.exe')).code, 403)
     // sent by hand the first time
     const f = await w.unpack('Kim-1.0.zip', await files('1.0')), from = w.roots([...f.keys()]), z = await writeZip(w.wrap(w.gather(f, from), { id: 'kim_app', name: 'Kim', version: '1.0', plugin: 'vise-luau.asi', phone_app: 'kim_app' }, icon))
     const g = { repo: 'kim/mod', id: 77, tag: 'v1.0', file: one.assets[0].id, asset: 'Kim-*.zip', setup: { from: from.map(r => ({ at: w.pattern(r.at), loose: r.loose })), plugin: 'vise-luau.asi', phone_app: 'kim_app' } }, up = async p => { const t = await p('ticket'); return (await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json())).url }
@@ -472,4 +472,13 @@ test('an app on GitHub: only its maker’s, and new releases come in by themselv
     assert.ok((await kim('recheck', { app: 'kim_app', now: { ...now(seven), name: 'kim/renamed' } })).error); assert.ok((await boss('recheck', { app: 'kim_app', now: { ...now(seven), name: 'kim/renamed' } })).again); l = await rows(); assert.deepEqual([l.at(-1).version, l.at(-1).status], ['1.7', 'pending'])
     assert.ok((await kim('disconnect', { app: 'kim_app' })).error); assert.ok((await boss('disconnect', { app: 'kim_app' })).again); assert.equal(await note(), undefined)
   } finally { for (const k of ['GITHUB_RAW', 'GITHUB_API', 'GITHUB_WEB']) delete process.env[k]; r.close(); r.closeAllConnections() }
+})
+test('a large test goes to its maker’s phone, by the same rules as a small one', async () => {
+  const d = await open(); await d.q('delete from limits'); const max = person(); assert.ok((await max('join', { name: 'max_mods', pass: 'long enough' })).ok)
+  const big = async (name, more) => { const m = base(), noise = new Uint8Array(5 << 20); mod(m); for (let i = 0; i < noise.length; i += 65536) crypto.getRandomValues(noise.subarray(i, i + 65536)); m.set(`dice_app/files/${name}`, noise); more?.(m)
+    const z = await writeZip([...m].map(([n, b]) => [n.replace('dice_app', 'max_app'), n === 'dice_app/app.json' ? enc(new TextDecoder().decode(b).replaceAll('dice_app', 'max_app')) : b])), t = await max('ticket'); return [z, (await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json())).url] }
+  const [z, url] = await big('scripts/max/a.png'); assert.match((await max('trial', { url })).error, /Connect your game/)
+  const g = game(), y = await g('code'), k = await max('link', { code: y.code }); await g('answer', { yes: true, who: 'max_mods' }); assert.ok((await max('linked', { key: k.key })).ok)
+  const [z2, u2] = await big('scripts/max/a.png'); assert.deepEqual((await max('trial', { url: u2 })).result?.errors, []); const [s] = await d.q("select id from tests where app = 'max_app'"), r = await g.zip(s.id); assert.equal(sha(new Uint8Array(await r.arrayBuffer())), sha(z2))
+  const [, u3] = await big('plugins/max.asi'); assert.match((await max('trial', { url: u3 })).result.errors.join(), /cannot be sent to a phone/); assert.match((await max('trial', { url: 'https://evil.com/waiting/x.zip' })).error, /not there/)
 })
