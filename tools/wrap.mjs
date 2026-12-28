@@ -8,7 +8,7 @@ const LAW = /(^|\/)(LICEN[CS]E|NOTICE|COPYING|CREDITS|THIRD.?PARTY)[^/]*$/i
 export const goodRepo = s => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/.test(s) && !/\/\.{1,2}$/.test(s)
 // "https://github.com/someone/mod/releases" or "someone/mod": someone/mod, or null
 export function repoOf(s) {
-  const m = String(s ?? '').trim().match(/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([^/\s]+)\/([^/\s?#]+)(?:[/?#].*)?$/i), r = m && `${m[1]}/${m[2].replace(/\.git$/i, '')}`
+  const m = String(s ?? '').trim().match(/^(?:(?:git\+)?(?:https?:\/\/)?(?:www\.)?github\.com\/|git@github\.com:)?([^/\s]+)\/([^/\s?#]+)(?:[/?#].*)?$/i), r = m && `${m[1]}/${m[2].replace(/\.git$/i, '')}`
   return goodRepo(r) ? r : null
 }
 // The version a release is: the one in its file's name, as one repository can have several mods, or else its tag's.

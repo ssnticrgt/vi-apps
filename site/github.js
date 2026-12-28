@@ -32,7 +32,7 @@ export function github({ app, look, test }) {
   const act = f => async e => { e?.preventDefault(); const mine = ++turn; say(''); try { await f(() => mine === turn) } catch (x) { if (mine === turn) say(x.message || 'That did not work. Try again.') } finally { if (mine === turn) busy('') } }
   first.addEventListener('submit', act(async still => {
     how.hidden = true; if (codes) codes.hidden = true; $('result').replaceChildren()
-    const repo = repoOf(first.elements.repo.value); if (!repo) throw new Error('Paste the address of a repository, such as github.com/you/your-mod.')
+    const repo = repoOf(first.elements.repo.value); if (!repo) throw new Error(/github\.com\/[^/\s]+\/?$/i.test(first.elements.repo.value.trim()) ? 'That is an account. Open the mod’s own repository on GitHub and copy its address.' : 'Paste the address of a repository, such as github.com/you/your-mod.')
     busy('Asking GitHub…'); const r = await releases(repo, test); if (!still()) return
     if (!r) throw new Error(`There is no public repository named ${repo}.`)
     if (!r.list.length) throw new Error(`${r.name} has no releases yet. On GitHub, publish one with the zip people download, and come back.`)
