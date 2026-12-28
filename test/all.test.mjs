@@ -295,7 +295,7 @@ test('games that open the store are counted by version, and never in the way', a
   assert.equal(await saw('AppStoreVI/1.0.0', '1.1.1.1'), false); assert.equal(await active(['1.0']), null)
   const sets = new Map(), seen = []; let broken = false
   const r = createServer(async (q, s) => { const b = []; for await (const c of q) b.push(c); if (broken) { s.writeHead(500); return s.end() } assert.equal(q.headers.authorization, 'Bearer t')
-    s.end(JSON.stringify(JSON.parse(Buffer.concat(b)).map(([c, k, ...a]) => { seen.push(c + k + a); if (c === 'PFADD') { sets.set(k, (sets.get(k) ?? new Set()).add(a[0])); return { result: 1 } } return { result: c === 'EXPIRE' ? 1 : new Set([k, ...a].flatMap(k => [...sets.get(k) ?? []])).size } }))) })
+    s.end(JSON.stringify(JSON.parse(Buffer.concat(b)).map(([c, k, ...a]) => { seen.push(c + k + a); if (c === 'PFADD') { const l = sets.get(k) ?? new Set(), n = l.size; sets.set(k, l.add(a[0])); return { result: l.size > n ? 1 : 0 } } return { result: c === 'EXPIRE' ? 1 : new Set([k, ...a].flatMap(k => [...sets.get(k) ?? []])).size } }))) })
   await new Promise(d => r.listen(0, '127.0.0.1', d)); Object.assign(process.env, { KV_REST_API_URL: `http://127.0.0.1:${r.address().port}`, KV_REST_API_TOKEN: 't' })
   try {
     const go = (agent, ip) => { const all = []; assert.equal(middleware(new Request('http://x/catalog.json', { headers: { 'user-agent': agent, 'x-real-ip': ip } }), { waitUntil: p => all.push(p) }), undefined); return Promise.all(all) }
@@ -303,10 +303,44 @@ test('games that open the store are counted by version, and never in the way', a
     await go('AppStoreVI/1.0.0', '1.1.1.1'); await go('AppStoreVI/1.0.0', '1.1.1.1'); await go('AppStoreVI/1.0.0', '2.2.2.2'); await go('AppStoreVI/1.10.0', '2.2.2.2'); await go('Mozilla/5.0', '3.3.3.3')
     const on = await active(['1.10', '1.0']); assert.deepEqual([on.all, on.by.map(v => v.day), on.days], [{ now: 2, day: 2, week: 2 }, [1, 2], [0, 0, 0, 0, 0, 0, 2]])
     assert.ok(!seen.join().includes('1.1.1.1'))
+    // which apps they have: once a day, from 1.2 on, and a game that asks again in the same hour is not counted twice
+    const have = (ip, apps, again) => { const all = []; middleware(new Request('http://x/catalog.json', { headers: { 'user-agent': 'AppStoreVI/1.2.0', 'x-real-ip': ip, ...(apps && { 'x-vi-apps': apps }), ...(again && { 'x-vi-again': '1' }) } }), { waitUntil: p => all.push(p) }); return Promise.all(all) }
+    const { players } = await import('../lib/active.mjs'); let n = seen.length
+    await have('5.5.5.5', 'hers_app,x y,../z,hers_app,UP', true); assert.deepEqual(seen.slice(n).map(x => x.slice(0, 6)), ['PFADDa', 'EXPIRE']); n = seen.length
+    await have('5.5.5.5', 'hers_app', true); assert.equal(seen.length, n + 1, 'known already: its end is set'); n = seen.length; await have('5.5.5.5', '', true); assert.equal(seen.length, n)
+    await have('6.6.6.6', 'hers_app,other_app'); const on2 = await players('hers_app'); assert.deepEqual([on2.today, on2.yesterday, on2.week, on2.month, on2.days.length, on2.days.at(-1)], [2, 0, 2, 2, 30, { day: new Date().toISOString().slice(0, 10), n: 2 }])
+    assert.equal((await players('other_app')).today, 1); assert.ok(!seen.join().includes('5.5.5.5'))
+    await middleware(new Request('http://x/catalog.json', { headers: { 'user-agent': 'Mozilla/5.0', 'x-real-ip': '7.7.7.7', 'x-vi-apps': 'hers_app' } }), { waitUntil() {} }); assert.equal((await players('hers_app')).today, 2)
     const boss = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' })
     assert.match((await boss.see('/dashboard/store')).text, /Active users<[^]*Last 24 hours/)
     broken = true; assert.deepEqual(await go('AppStoreVI/1.0.0', '4.4.4.4'), [undefined]); assert.match((await boss.see('/dashboard/store')).text, /cannot be read right now/)
   } finally { delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN; r.close(); r.closeAllConnections() }
+})
+test('its maker sees who plays with an app, and nobody else', async () => {
+  const { createServer } = await import('node:http'), d = await open(); await d.q('delete from limits'); const pat = person(), other = person(); assert.ok((await pat('join', { name: 'pat_mods', pass: 'long enough' })).ok); assert.ok((await other('join', { name: 'other_one', pass: 'long enough' })).ok)
+  await d.q("insert into apps (id, owner, status, name, subtitle, developer, category, description, icon) select 'pat_app', id, 'live', 'Pat', 's', 'pat_mods', 'Utilities', 'd', 'img/logo.png' from users where name = 'pat_mods'")
+  assert.match((await pat.see('/dashboard/app/pat_app')).text, /Active users<[^]*Nothing is counted yet/)
+  let broken = false; const r = createServer(async (q, s) => { const b = []; for await (const c of q) b.push(c); if (broken) { s.writeHead(500); return s.end() } s.end(JSON.stringify(JSON.parse(Buffer.concat(b)).map(c => ({ result: c.length > 20 ? 1234 : c.length > 5 ? 321 : 7 })))) })
+  await new Promise(f => r.listen(0, '127.0.0.1', f)); Object.assign(process.env, { KV_REST_API_URL: `http://127.0.0.1:${r.address().port}`, KV_REST_API_TOKEN: 't' })
+  try {
+    const t = (await pat.see('/dashboard/app/pat_app')).text; assert.match(t, /Today<\/dt><dd>7<[^]*Last 7 days<\/dt><dd>321<[^]*Last 30 days<\/dt><dd>1\.2K</); assert.match(t, /: 7 users</); assert.equal((await other.see('/dashboard/app/pat_app')).code, 404)
+    broken = true; assert.match((await pat.see('/dashboard/app/pat_app')).text, /cannot be read right now/)
+  } finally { delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN; r.close(); r.closeAllConnections(); await d.q("delete from apps where id = 'pat_app'") }
+})
+test('announcements: from who runs the site to every game', async () => {
+  const d = await open(); await d.q('delete from limits'); const boss = person(), eve = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' }); assert.ok((await eve('join', { name: 'eve_three', pass: 'long enough' })).ok)
+  const cat = () => fetch(at + '/catalog.json').then(r => r.json()), good = { title: 'Más apps  hoy', body: 'Line one\nline two <b>', app: 'apple_music_vi', days: '7' }
+  assert.equal((await cat()).news, undefined)
+  assert.equal((await eve('announce', good)).code, 403); assert.equal((await eve.see('/dashboard/announce')).code, 404); assert.equal((await nobody('announce', good)).code, 401)
+  for (const [k, v, w] of [['title', '', /title is empty/], ['title', 'x'.repeat(61), /longer than 60/], ['body', 'x'.repeat(201), /longer than 200/], ['body', 'ñ'.repeat(200), /too long for the game/], ['body', 'Hi 🎉', /cannot write “🎉”/], ['days', '900', /how long/], ['app', 'not_there', /not in the store/]]) assert.match((await boss('announce', { ...good, [k]: v })).error, w)
+  assert.equal((await boss('announce', good)).again, true)
+  const [n] = (await cat()).news; assert.deepEqual([n.title, n.body, n.app], ['Más apps hoy', 'Line one line two <b>', 'apple_music_vi']); assert.ok(Math.abs(n.until - Date.now() / 1000 - 7 * 86400) < 60)
+  const p = (await boss.see('/dashboard/announce')).text; assert.ok(p.includes('line two &#60;b&#62;') && p.includes('Stop it')); assert.ok(!(await eve.see('/dashboard/apps')).text.includes('/dashboard/announce'))
+  await d.q("update apps set status = 'hidden' where id = 'apple_music_vi'"); assert.equal((await cat()).news[0].app, undefined); await d.q("update apps set status = 'live' where id = 'apple_music_vi'")
+  for (let i = 0; i < 4; i++) assert.equal((await boss('announce', { ...good, app: '', title: 'n' + i })).again, true); assert.match((await boss('announce', good)).error, /Five are out/)
+  assert.deepEqual((await cat()).news.map(x => x.title), ['n3', 'n2', 'n1', 'n0', 'Más apps hoy'])
+  assert.equal((await eve('unannounce', { id: n.id })).code, 403); assert.equal((await boss('unannounce', { id: n.id })).again, true); assert.match((await boss('unannounce', { id: n.id })).error, /over already/); assert.equal((await cat()).news.length, 4)
+  await d.q('drop table news'); assert.ok((await cat()).apps.length); await d.q((await import('../lib/db.mjs')).SCHEMA.split(';\n').find(s => s.includes('exists news')))
 })
 test('a mod with an .asi from anybody waits for a person', async () => {
   await (await open()).q('delete from limits'); const gil = person(), boss = person(); assert.ok((await gil('join', { name: 'gil_mods', pass: 'long enough' })).ok); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' })
