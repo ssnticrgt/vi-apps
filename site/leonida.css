@@ -1,7 +1,9 @@
 /* Leonida Link: made for a phone in the hand, and wide enough on anything else. Yellow, with black or white by the phone's theme, as in the game. */
 @font-face { font-family: Archivo; src: url(/font/archivo.woff2) format('woff2'); font-weight: 100 900; font-display: swap }
 :root { color-scheme: light dark; --bg: #f7f7f5; --card: #fff; --high: #e8e8e4; --ink: #111; --grey: #626267; --line: #0000001a; --red: #c62828; --yellow: #ffd426; --on: #111; --bar: #151517; --green: #30c45a; --mid: #38383d }
-@media (prefers-color-scheme: dark) { :root { --bg: #0c0c0d; --card: #1d1d20; --high: #2b2b2f; --ink: #fff; --grey: #a6a6ac; --line: #ffffff1f; --red: #ff7b72 } }
+:root[data-look=light] { color-scheme: light }
+:root[data-look=dark] { color-scheme: dark; --bg: #0c0c0d; --card: #1d1d20; --high: #2b2b2f; --ink: #fff; --grey: #a6a6ac; --line: #ffffff1f; --red: #ff7b72 }
+@media (prefers-color-scheme: dark) { :root:not([data-look]) { --bg: #0c0c0d; --card: #1d1d20; --high: #2b2b2f; --ink: #fff; --grey: #a6a6ac; --line: #ffffff1f; --red: #ff7b72 } }
 * { box-sizing: border-box; margin: 0 }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent }
 body { font: 400 1rem/1.45 Archivo, system-ui, sans-serif; color: var(--ink); max-width: 34rem; margin: 0 auto; min-height: 100dvh; padding: 0 1rem calc(7.5rem + env(safe-area-inset-bottom)); overflow-wrap: anywhere }
@@ -15,6 +17,7 @@ h1 { font-size: 1.6rem; font-weight: 750; line-height: 1.2 } h2 { font-size: 1.2
 #top > :is(h1, p) { flex: 1; font-size: 1.6rem; font-weight: 750; line-height: 1.15; min-width: 0 } [data-page=chat] #top > h1 { font-size: 1.3rem } #top small { display: block; font-size: .82rem; font-weight: 450; color: var(--grey) } #top .me { padding: .1rem; border-radius: 50% }
 svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block }
 #tabs { position: fixed; z-index: 3; bottom: calc(.7rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(calc(100% - 1.4rem), 28rem); display: flex; padding: 0 .5rem; background: var(--bar); border-radius: 2.4rem; box-shadow: 0 0 0 1px #ffffff17, 0 .6rem 1.6rem #0004 }
+body:not([data-page=chat])::after { content: ''; position: fixed; z-index: 2; inset: auto 0 0; height: calc(3rem + env(safe-area-inset-bottom)); background: var(--bg) }
 #tabs a { position: relative; flex: 1; min-width: 0; min-height: 4rem; display: grid; justify-items: center; align-content: center; gap: .2rem; font-size: .75rem; color: #b4b4ba; text-decoration: none; border-radius: 1.6rem } #tabs b { font-weight: 450 } #tabs a[aria-current] { color: var(--yellow) } #tabs a[aria-current] b { font-weight: 700 }
 #tabs .mid { flex: 0 0 4.6rem } @media (max-width: 22.4rem) { #tabs { padding: 0 .2rem } #tabs a { font-size: .7rem } }
 #tabs .mid b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } #tabs .mid span { width: 4.4rem; height: 4.4rem; margin: -1.5rem 0 -.4rem; display: grid; place-items: center; border-radius: 50%; background: var(--mid); color: #fff; border: .35rem solid var(--bg) } #tabs .mid svg { width: 1.8rem; height: 1.8rem } #tabs .mid[aria-current] span { background: var(--yellow); color: var(--on) }

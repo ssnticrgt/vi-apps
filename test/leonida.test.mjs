@@ -139,6 +139,15 @@ test('a report reaches who runs the site, who can take it away', async () => {
   const [r] = await d.q('select id from link_reports'), act = x => fetch(S.at + '/api/leonida', { method: 'POST', headers: { cookie: x.cookie, origin: S.at, 'content-type': 'application/json' }, body: JSON.stringify({ id: String(r.id), what: 'remove' }) })
   assert.equal((await act(b)).status, 403); assert.equal((await act(boss)).status, 200); assert.equal((await b.web('thread', { name: a.name })).messages.length, 0)
 })
+test('money goes in and out of BuckMe too, and the game hears which', async () => {
+  const a = await player(), op = async () => (await a.game('state', { seq: 0 })).ops.at(-1), done = (o, ok) => a.game('done', { save: a.save, seq: o.seq, ok }), what = async () => (await a.web('state')).money[0]?.what
+  await a.game('topup', { save: a.save, amount: 900, where: 'buckme' }); let o = await op(); assert.deepEqual([o.kind, o.amount], ['in_buckme', 900]); await done(o, true); assert.deepEqual([await a.money(), await what()], [900, 'From your BuckMe'])
+  await a.game('withdraw', { save: a.save, amount: 400, where: 'buckme' }); o = await op(); assert.deepEqual([o.kind, await a.money(), await what()], ['out_buckme', 500, 'To your BuckMe']); await done(o, false); assert.deepEqual([await a.money(), await what()], [900, 'Back in your bank'])
+  await a.game('withdraw', { save: a.save, amount: 100 }); o = await op(); assert.deepEqual([o.kind, await what()], ['out', 'To your cash']); await done(o, true); assert.equal(await a.money(), 800)
+  await done({ seq: 1 }, false); assert.deepEqual([await a.money(), await ledger(a)], [-100, -100], 'an older save without what was paid in')
+  assert.match((await a.game('topup', { save: a.save, amount: LIMITS.in, where: 'cash' })).code + '', /200/)
+  assert.match((await a.game('topup', { save: a.save, amount: LIMITS.in, where: 'buckme' })).error, /a day/, 'one limit for both')
+})
 test('a car shows its photos when it is not for sale too, also to who bought it, and they stay', async () => {
   const [a, b] = [await player(), await player()]; await b.fill(2000); const { car, pic, id } = await selling(a), of = async x => (await x.web('state')).cars.find(c => c.id === car)
   assert.deepEqual((await of(a)).photos, [pic]); await a.web('unsell', { id }); let c = await of(a); assert.deepEqual([c.listing, c.photos, c.shots], [null, [pic], [pic]])
@@ -160,7 +169,7 @@ test('the test player answers everything, for who runs the site and nobody else'
   for (const what of ['write', 'photo', 'gift', 'sell']) await run(what); assert.equal((await cars(a)).length, 1); await a.web('buy', { id: (await cars(a))[0].id, price: 5000 }); assert.equal((await a.web('state')).cars.length, 3)
   await run('ask'); m = await last(); await a.web('answer', { id: m.id, yes: true }); assert.match((await last()).body, /You paid/)
   await run('request'); s = await a.web('state'); assert.deepEqual(s.asks.map(x => x.name), [T]); await a.web('yes', { name: T })
-  assert.equal(await ledger(a), await a.money()); await run('stop'); s = await a.web('state'); assert.deepEqual([s.test.on, s.friends.length, s.cars.length], [false, 0, 3]); assert.equal((await a.web('practice', { what: 'constructor' })).code, 400)
+  assert.equal(await ledger(a), await a.money()); await run('stop'); s = await a.web('state'); assert.deepEqual([s.test.on, s.friends.length, s.me.money, s.cars.map(c => c.hands), s.money[0].what], [false, 0, 20000, [1, 1], 'Tests undone'], 'money and cars are as before'); assert.equal(await ledger(a), 20000); assert.equal((await a.web('practice', { what: 'constructor' })).code, 400)
 })
 test('an account that leaves takes its things along, and old things go', async () => {
   const [a, b] = [await player(), await player()]; await friends(a, b); await selling(a); const pic = await b.photo(); await d.q("update link_photos set created = now() - interval '40 days' where user_id = any($1::int[])", [[a.id, b.id]]); await sweep()

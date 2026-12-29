@@ -1,5 +1,10 @@
 // Leonida Link on somebody's own phone: the same friends, chats, market, garage and bank as in the game.
 // Everything people wrote goes in as text, never as HTML.
+// Light or dark: as the phone is, or always one of them.
+const LOOK = { light: '#f7f7f5', dark: '#0c0c0d' }, metas = [...document.querySelectorAll('meta[name=theme-color]')], own = metas.map(m => m.content)
+const look = () => { let k = null; try { k = localStorage.getItem('ll-look') } catch {} return Object.hasOwn(LOOK, k ?? '') ? k : null }
+const paint = () => { const k = look(); if (k) document.documentElement.dataset.look = k; else delete document.documentElement.dataset.look; metas.forEach((m, i) => m.content = k ? LOOK[k] : own[i]) }
+paint()
 const root = document.getElementById('app'), bar = document.getElementById('tabs'), top_ = document.getElementById('top')
 const h = (tag, set = {}, ...kids) => {
   const [name, ...cls] = tag.split('.'), x = document.createElement(name || 'div')
@@ -112,7 +117,7 @@ const PAGES = {
   },
   bank() {
     return [card(), actions([['Send', 'send', () => toFriend('send')], ['Ask', 'ask', () => toFriend('ask')]]),
-      h('p.dim', {}, 'Top up and take out in the game: the money comes from your wallet there.'), h('h2', {}, 'Activity'),
+      h('p.dim', {}, 'Top up and take out in the game: with BuckMe or with your cash there.'), h('h2', {}, 'Activity'),
       S.money.length ? h('.list', {}, S.money.map(m => row({ left: h('span.dot', {}, icon(m.amount > 0 ? 'into' : 'out')), title: m.what, sub: [m.note, ago(m.at)].filter(Boolean).join(', '), right: (m.amount > 0 ? '+' : '') + usd(m.amount), tint: 'money' }))) : h('p.dim', {}, 'Nothing yet.')]
   },
   car(id) {
@@ -230,8 +235,13 @@ async function tests() { // only for who runs the site: somebody to try everythi
   if (r && await act('practice', { what: r.pick })) { market.list = null; if (r.pick === 'start') go('chat-test.player') }
 }
 async function you() {
-  const s = S.me.save, r = await ask({ title: S.me.shown, text: [s ? `Your story: ${s.name}, linked ${day(s.since)}. You can choose another one in the game from ${day(s.next)} on.` : 'No story is linked yet. Do it in the game.'], options: [S.me.push ? { text: 'Turn off notifications', key: 'off' } : { text: 'Turn on notifications', key: 'on' }, S.test && { text: 'Test player', key: 'test' }, { text: 'Your account', key: 'account' }, { text: 'Close' }].filter(Boolean) })
+  const s = S.me.save, r = await ask({ title: S.me.shown, text: [s ? `Your story: ${s.name}, linked ${day(s.since)}. You can choose another one in the game from ${day(s.next)} on.` : 'No story is linked yet. Do it in the game.'], options: [S.me.push ? { text: 'Turn off notifications', key: 'off' } : { text: 'Turn on notifications', key: 'on' }, { text: `Theme: ${{ light: 'light', dark: 'dark' }[look()] ?? 'automatic'}`, key: 'look' }, S.test && { text: 'Test player', key: 'test' }, { text: 'Your account', key: 'account' }, { text: 'Close' }].filter(Boolean) })
   if (r?.pick === 'test') return tests()
+  if (r?.pick === 'look') {
+    const is = look() ?? 'auto', t = await ask({ title: 'Theme', options: [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([key, text]) => ({ key, text, cls: key === is ? '.main' : '' })) })
+    if (t) { try { if (t.pick === 'auto') localStorage.removeItem('ll-look'); else localStorage.setItem('ll-look', t.pick) } catch {} paint() }
+    return
+  }
   if (r?.pick === 'account') location.assign('/account')
   if (r?.pick === 'on') { localStorage.removeItem('ll-push'); if (at()[0] === 'home') draw(); else go('home') }
   if (r?.pick === 'off') { const sub = await (await worker)?.pushManager?.getSubscription(); await act('unpush', { endpoint: sub?.endpoint ?? '' }) }
