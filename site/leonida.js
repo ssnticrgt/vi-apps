@@ -1,0 +1,236 @@
+// Leonida Link on somebody's own phone: the same friends, chats, market, garage and bank as in the game.
+// Everything people wrote goes in as text, never as HTML.
+const root = document.getElementById('app'), bar = document.getElementById('tabs'), top_ = document.getElementById('top')
+const h = (tag, set = {}, ...kids) => {
+  const [name, ...cls] = tag.split('.'), x = document.createElement(name || 'div')
+  if (cls.length) x.className = cls.join(' ')
+  for (const [k, v] of Object.entries(set)) if (v === undefined || v === false || v === null) continue; else if (k.startsWith('on')) x.addEventListener(k.slice(2), v); else if (k in x && k !== 'list') x[k] = v; else x.setAttribute(k, v)
+  x.append(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false && k !== ''))
+  return x
+}
+const usd = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US')
+const ago = d => { const s = (Date.now() - new Date(d)) / 1000; return !d ? '' : s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h` : s < 2592000 ? `${Math.floor(s / 86400)} d` : new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) }
+const day = d => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+const ICONS = { home: 'M4 11 12 4l8 7M6 9.5V20h12V9.5', chats: 'M4 5h16v11H11l-4 4v-4H4z', market: 'M4 4h8l8 8-8 8-8-8zM8 8h.01', garage: 'M4 13l2-6h12l2 6v5H4zM4 13h16M7.5 16h.01M16.5 16h.01', bank: 'M3 6h18v13H3zM3 10h18', back: 'M15 5l-7 7 7 7', send: 'M4 12 20 4l-6 16-3-7z', photo: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6', more: 'M5 12h.01M12 12h.01M19 12h.01' }
+const icon = k => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[k]); s.append(p); return s }
+const face = (p, big) => h('span.face' + (big ? '.big' : ''), {}, h('img', { src: `/img/a/${p.face}.svg`, alt: '', width: 48, height: 48 }), p.on ? h('i', { title: 'Playing now' }) : null)
+const photo = (id, alt = '') => h('img.photo', { src: '/api/leonida/photo/' + id, alt, loading: 'lazy', width: 960, height: 540 })
+const button = (text, click, cls = '') => h('button.b' + cls, { type: 'button', onclick: click }, text)
+
+let S = null, talk = { name: null, list: [] }, market = { list: null, more: false, find: '' }
+const call = async (what, data = {}) => {
+  try {
+    const r = await fetch('/api/leonida/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+    if (r.status === 401) { location.replace('/login?next=/leonida'); return new Promise(() => {}) }
+    return await r.json()
+  } catch { return { error: 'No connection. Try again.' } }
+}
+const tell = text => { let t = document.getElementById('toast'); if (!t) { t = h('p', { id: 'toast', role: 'status' }); document.body.append(t) } t.textContent = text; t.hidden = false; clearTimeout(tell.t); tell.t = setTimeout(() => t.hidden = true, 3500) }
+let busy = false
+async function act(what, data) { // true when it went through
+  if (busy) return false
+  busy = true; document.body.classList.add('busy')
+  const r = await call(what, data); busy = false; document.body.classList.remove('busy')
+  if (r.error) tell(r.error); else if (r.said) tell(r.said)
+  await load(); return !r.error
+}
+// ---- a panel from below: words, maybe a field, and buttons. Gives what was chosen, or null
+function ask({ title, text = [], field, options }) {
+  return new Promise(done => {
+    const d = h('dialog', { 'aria-label': title, onclose: () => { d.remove(); done(d.answer ?? null) }, onclick: e => { if (e.target === d) d.close() } })
+    const input = field && h(field.long ? 'textarea' : 'input', { ...(field.long ? { rows: 3 } : { type: field.money ? 'text' : 'text' }), inputMode: field.money ? 'numeric' : 'text', autocomplete: 'off', placeholder: field.hint ?? '', maxLength: field.most ?? 12, value: field.value ?? '', 'aria-label': field.label ?? title })
+    const wrong = h('p.wrong', { role: 'alert', hidden: true })
+    const pick = o => {
+      if (field && o.ok) {
+        const v = field.money ? Number(input.value.replace(/[^\d]/g, '')) : input.value.trim()
+        if (field.money && (v < (field.least ?? 1) || v > field.top)) { wrong.textContent = v > field.top ? `At most ${usd(field.top)}.` : 'Type an amount.'; wrong.hidden = false; return }
+        if (!field.money && !v) { wrong.textContent = 'Write something first.'; wrong.hidden = false; return }
+        d.answer = { pick: o.key, value: v }
+      } else d.answer = o.key === undefined ? null : { pick: o.key }
+      d.close()
+    }
+    d.append(h('form', { method: 'dialog', onsubmit: e => { e.preventDefault(); pick(options.find(o => o.ok) ?? options[0]) } }, h('h2', {}, title), text.map(t => h('p', {}, t)), input, wrong, h('.acts', {}, options.map(o => button(o.text, () => pick(o), o.cls ?? '')))))
+    document.body.append(d); d.showModal(); input?.focus()
+  })
+}
+const sure = async (title, text, yes, cls = '.main') => (await ask({ title, text: [text], options: [{ text: yes, key: 'yes', cls }, { text: 'Cancel' }] }))?.pick === 'yes'
+const amount = async (title, most, text = [], yes = 'Continue', least = 1) => (await ask({ title, text, field: { money: true, top: most, least, hint: '$0' }, options: [{ text: yes, key: 'yes', ok: true, cls: '.main' }, { text: 'Cancel' }] }))?.value ?? null
+
+// ---- where one is: #market, #chat-maya, #car-12, #sale-4
+const TABS = [['home', 'Home'], ['chats', 'Chats'], ['market', 'Market'], ['garage', 'Garage'], ['bank', 'Bank']]
+const at = () => { const [k, ...r] = location.hash.slice(1).split('-'); return [k || 'home', r.join('-')] }
+const go = to => { location.hash = to }
+const back = () => { const [k] = at(); go({ chat: 'chats', sale: 'market', car: 'garage' }[k] ?? 'home') }
+const row = ({ left, title, sub, right, tint, dot, click }) => h(click ? 'button.row' : 'div.row', { type: click ? 'button' : undefined, onclick: click }, left, h('span.words', {}, h('b', {}, title), sub ? h('small', {}, sub) : null), h('span.end', {}, right ? h('span' + (tint ? '.' + tint : ''), {}, right) : null, dot ? h('em', {}, String(dot)) : null))
+const friendRow = f => row({ left: face(f), title: f.shown, sub: f.last || (f.on ? 'Playing now' : 'Say hello'), right: ago(f.at), dot: f.fresh, click: () => go('chat-' + f.name) })
+const card = () => h('section.card', {}, h('small', {}, 'Leonida Link'), h('strong', {}, usd(S.me.money)), h('span', {}, S.me.shown), S.me.save ? h('span', {}, S.me.save.name) : null)
+async function addFriend() { const r = await ask({ title: 'Add a friend', text: ['Their name on the App Store.'], field: { most: 20 }, options: [{ text: 'Send request', key: 'yes', ok: true, cls: '.main' }, { text: 'Cancel' }] }); if (r) act('add', { name: r.value }) }
+async function answerAsk(a) { const r = await ask({ title: a.shown, text: ['Wants to be your friend.'], options: [{ text: 'Accept', key: 'yes', cls: '.main' }, { text: 'Say no', key: 'remove' }, { text: 'Block', key: 'block', cls: '.bad' }] }); if (r) act(r.pick, { name: a.name }) }
+async function answerOffer(o) {
+  const r = await ask({ title: `${o.shown} offers ${[o.amount && usd(o.amount), o.swap && `their ${o.swap}`].filter(Boolean).join(' and ')}`, text: [`For your ${o.car}. If you accept, it is theirs right away.`], options: [{ text: 'Accept', key: 'take', cls: '.main' }, { text: 'Say no', key: 'refuse' }, { text: 'Later' }] })
+  if (r) act(r.pick, { id: o.id })
+}
+async function pay(f) {
+  if (S.me.money < 1) return tell('Your bank is empty. Top up in the game.')
+  const n = await amount(`Send to ${f.shown}`, Math.min(S.me.money, S.limits.send), [`You have ${usd(S.me.money)}.`]); if (!n) return
+  if (await sure(`Send ${usd(n)}?`, `To ${f.shown}. It cannot be taken back.`, 'Send')) { await act('send', { name: f.name, amount: n }); if (talk.name === f.name) loadTalk(f.name) }
+}
+const PAGES = {
+  home() {
+    const todo = [...S.asks.map(a => row({ left: face(a), title: a.shown, sub: 'Wants to be your friend', click: () => answerAsk(a) })), ...S.offers.map(o => row({ left: face(o), title: `${o.shown} made an offer`, sub: `For your ${o.car}`, right: usd(o.amount), tint: 'money', click: () => answerOffer(o) }))]
+    return [card(), !S.me.save && h('p.note', {}, 'Open Leonida Link in the game and link your story: then you can top up and add cars.'), push(),
+      todo.length > 0 && [h('h2', {}, 'For you'), h('.list', {}, todo)],
+      h('h2', {}, 'Friends'), S.friends.length ? h('.list', {}, S.friends.slice(0, 5).map(friendRow)) : h('p.dim', {}, 'Add the people you play with to talk, send money and show them your cars.'), !S.friends.length && button('Add a friend', addFriend, '.main')]
+  },
+  chats() {
+    return [S.friends.length ? h('.list', {}, S.friends.map(friendRow)) : h('p.dim', {}, 'Nobody here yet. Your friends need an App Store account too.'), button('Add a friend', addFriend, S.friends.length ? '' : '.main'),
+      S.asked.length > 0 && [h('h2', {}, 'Waiting for their answer'), h('.list', {}, S.asked.map(a => row({ left: face(a), title: a.shown, click: async () => { if (await sure(a.shown, 'Has not answered yet.', 'Take it back')) act('remove', { name: a.name }) } })))],
+      S.blocked.length > 0 && [h('h2', {}, 'Blocked'), h('.list', {}, S.blocked.map(a => row({ left: face(a), title: a.shown, click: async () => { if (await sure(a.shown, 'Is blocked.', 'Unblock')) act('remove', { name: a.name }) } })))]]
+  },
+  market() {
+    if (!market.list) { loadMarket(); return h('p.dim', {}, 'Looking…') }
+    return [market.list.length ? h('.cars', {}, market.list.map(l => h('button.car', { type: 'button', onclick: () => go('sale-' + l.id) }, photo(l.photos[0]), h('span', {}, h('b', {}, l.car.name), h('b.money', {}, usd(l.price))), h('small', {}, l.mine ? 'Yours' : l.by.shown, h('span', {}, ago(l.at))))))
+      : h('p.dim', {}, market.find ? 'No car like that is for sale.' : 'No cars for sale right now. Add yours in the game.'), market.more && button('More', () => loadMarket(true))]
+  },
+  garage() {
+    return [S.cars.length ? h('.list', {}, S.cars.map(c => row({ left: c.listing ? photo(c.listing.photos[0]) : null, title: c.name, sub: c.listing ? 'For sale' : 'In the garage', right: c.listing && usd(c.listing.price), tint: 'money', dot: S.offers.filter(o => o.listing === c.listing?.id).length, click: () => go('car-' + c.id) }))) : h('p.dim', {}, 'Your garage is empty. In the game, get in a car and add it.'),
+      S.sent.length > 0 && [h('h2', {}, 'Your offers'), h('.list', {}, S.sent.map(o => row({ title: o.car, sub: ({ open: 'Waiting', yes: 'Accepted', no: 'Not accepted', off: 'Taken back' })[o.status] + (o.swap ? `, with your ${o.swap}` : ''), right: usd(o.amount), click: o.status === 'open' ? async () => { if (await sure('Your offer', `${usd(o.amount)} for the ${o.car}.`, 'Take it back')) act('refuse', { id: o.id }) } : null })))]]
+  },
+  bank() {
+    return [card(), S.friends.length > 0 && button('Send to a friend', async () => { const r = await ask({ title: 'Send to', options: [...S.friends.map(f => ({ text: f.shown, key: f.name })), { text: 'Cancel' }] }); if (r) pay(S.friends.find(f => f.name === r.pick)) }, '.main'),
+      h('p.dim', {}, 'Top up and take out in the game: the money comes from your wallet there.'), h('h2', {}, 'Activity'),
+      S.money.length ? h('.list', {}, S.money.map(m => row({ title: m.what, sub: [m.note, ago(m.at)].filter(Boolean).join(', '), right: (m.amount > 0 ? '+' : '') + usd(m.amount), tint: m.amount > 0 ? 'money' : '' }))) : h('p.dim', {}, 'Nothing yet.')]
+  },
+  car(id) {
+    const c = S.cars.find(c => c.id === Number(id)), l = c?.listing
+    if (!c) return h('p.dim', {}, 'That car is not yours any more.')
+    return [l && shots(l.photos, c.name), h('.name', {}, h('h1', {}, c.name), l && h('strong.money', {}, usd(l.price))), l?.note && h('p', {}, l.note),
+      l && h('.list', {}, S.offers.filter(o => o.listing === l.id).map(o => row({ left: face(o), title: o.shown, sub: o.swap ? `And their ${o.swap}` : 'Offer', right: usd(o.amount), tint: 'money', click: () => answerOffer(o) }))),
+      l ? [button('Change the price', async () => { const n = await amount('New price', S.limits.price, [`Now ${usd(l.price)}.`], 'Save'); if (n) act('price', { id: l.id, price: n }) }), button('Take it off the market', async () => { if (await sure('Take it off the market?', 'Open offers for it end too.', 'Take it off')) act('unsell', { id: l.id }) })]
+        : h('p.dim', {}, 'To sell it, bring it to you in the game and take photos of it with the phone there.'), facts(c)]
+  },
+  sale(id) {
+    const l = market.list?.find(l => l.id === Number(id))
+    if (!l) { loadOne(Number(id)); return h('p.dim', {}, sale.gone === id ? 'That car is not for sale any more.' : 'One moment…') }
+    return [shots(l.photos, l.car.name), h('.name', {}, h('h1', {}, l.car.name), h('strong.money', {}, usd(l.price))), h('p.dim', {}, l.mine ? 'Yours' : `by ${l.by.shown}`), l.note && h('p', {}, l.note),
+      l.mine ? button('Open in Garage', () => go('garage')) : [button(`Buy for ${usd(l.price)}`, async () => {
+        if (S.me.money < l.price) return tell(`You have ${usd(S.me.money)}. Top up in the game.`)
+        if (await sure('Buy it?', `${l.car.name} for ${usd(l.price)}. It goes to your garage.`, 'Buy') && await act('buy', { id: l.id, price: l.price })) { market.list = null; go('garage') } else market.list = null
+      }, '.main'), button('Make an offer', () => offer(l))], facts(l.car), !l.mine && button('Report', async () => { if (await sure('Report this car?', 'Someone who runs the site looks at its photos and words.', 'Report')) act('report', { listing: l.id }) }, '.plain')]
+  },
+}
+const sale = { gone: null, asked: null }
+async function loadOne(id) {
+  if (sale.asked === id) return
+  sale.asked = id; const r = await call('one', { id }); sale.asked = null
+  if (r.listing) (market.list ??= []).push(r.listing); else sale.gone = String(id)
+  if (r.listing || at()[0] === 'sale') { if (!r.listing) root.replaceChildren(h('p.dim', {}, 'That car is not for sale any more.')); else draw() }
+}
+async function offer(l) {
+  const free = S.cars.filter(c => !c.listing), r = await ask({ title: 'What do you offer?', text: [`${l.car.name}, ${usd(l.price)}.`], options: [{ text: 'Money', key: 0, cls: '.main' }, ...free.map(c => ({ text: `My ${c.name}`, key: c.id })), { text: 'Cancel' }] }); if (!r) return
+  const n = await amount(r.pick ? 'Money on top' : 'Your offer', S.limits.price, [`You have ${usd(S.me.money)}.`, ...(r.pick ? ['Leave it at 0 to offer only the car.'] : [])], 'Send offer', r.pick ? 0 : 1)
+  if (n !== null) act('offer', { id: l.id, amount: n, ...(r.pick && { car: r.pick }) })
+}
+const shots = (l, name) => h('.shots', { tabIndex: 0, role: 'group', 'aria-label': `Photos of the ${name}` }, l.map((p, i) => photo(p, `${name}, photo ${i + 1}`)))
+const facts = c => h('dl.facts', {}, [['Engine', Math.round(c.engine * 100) + '%'], ['Body', Math.round(c.body * 100) + '%'], ['Owners', c.hands]].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v)))))
+
+// ---- a conversation
+async function loadTalk(name) {
+  const r = await call('thread', { name }); if (at()[1] !== name) return
+  if (r.error) { tell(r.error); return go('chats') }
+  const last = talk.name === name ? talk.list.at(-1)?.id : 0; talk = { name, list: r.messages }
+  drawTalk(last !== r.messages.at(-1)?.id); const f = S.friends.find(f => f.name === name); if (f) { f.fresh = 0; tabs() }
+}
+function drawTalk(down) {
+  const box = document.getElementById('talk'); if (!box) return
+  const stays = !down && box.scrollTop + box.clientHeight < box.scrollHeight - 40, was = box.scrollTop
+  box.replaceChildren(...(talk.list.length ? talk.list.map(m => {
+    const inside = m.kind === 'photo' ? photo(m.photo, 'Photo') : m.kind === 'text' ? h('p', {}, m.body) : [h('strong', {}, usd(m.amount)), h('small', {}, m.kind === 'money' ? (m.me ? 'Sent' : 'For you') + (m.body ? `: ${m.body}` : '') : m.state === 'paid' ? 'Paid' : m.state === 'no' ? 'Not paid' : m.me ? 'You asked for it' : 'Asks you for it'),
+      m.kind === 'ask' && m.state === 'open' && !m.me && h('.acts', {}, button('Send', async () => { await act('answer', { id: m.id, yes: true }); loadTalk(talk.name) }, '.main'), button('Say no', async () => { await act('answer', { id: m.id, yes: false }); loadTalk(talk.name) }))]
+    return h(`div.m.${m.kind}${m.me ? '.me' : ''}`, {}, inside, h('time', {}, ago(m.at)), !m.me && (m.kind === 'text' || m.kind === 'photo') && h('button.flag', { type: 'button', 'aria-label': 'Report this message', onclick: async () => { if (await sure('Report this message?', 'Someone who runs the site looks at it.', 'Report')) act('report', { message: m.id }) } }, icon('more')))
+  }) : [h('p.dim', {}, 'Say hello.')]))
+  box.scrollTop = stays ? was : box.scrollHeight
+}
+function chat(name) {
+  const f = S.friends.find(f => f.name === name); if (!f) return h('p.dim', {}, 'You are not friends any more.')
+  const input = h('textarea', { rows: 1, maxLength: 500, placeholder: 'Message', 'aria-label': `Message to ${f.shown}`, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); send() } } })
+  const send = async () => { const body = input.value.trim(); if (!body) return; input.value = ''; const r = await call('say', { name, body }); if (r.error) { tell(r.error); input.value = body } else loadTalk(name) }
+  const album = async () => {
+    if (!S.album.length) return tell('Take photos with the phone in the game: they show up here.')
+    const d = h('dialog', { 'aria-label': 'Your photos', onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close() } }, h('form', {}, h('h2', {}, 'Your photos'), h('.album', {}, S.album.map(p => h('button', { type: 'button', 'aria-label': 'Send this photo', onclick: async () => { d.close(); const r = await call('say', { name, photo: p.id }); r.error ? tell(r.error) : loadTalk(name) } }, photo(p.id)))), h('.acts', {}, button('Cancel', () => d.close())))); document.body.append(d); d.showModal()
+  }
+  const money = async () => {
+    const r = await ask({ title: f.shown, options: [{ text: 'Send money', key: 'send', cls: '.main' }, { text: 'Ask for money', key: 'ask' }, { text: 'Remove friend', key: 'remove' }, { text: 'Block', key: 'block', cls: '.bad' }, { text: 'Cancel' }] }); if (!r) return
+    if (r.pick === 'send') return pay(f)
+    if (r.pick === 'ask') { const n = await amount(`Ask ${f.shown} for`, S.limits.send, ['They can say yes or no.'], 'Ask'); if (n && await act('ask', { name, amount: n })) loadTalk(name); return }
+    if (await sure(r.pick === 'block' ? `Block ${f.shown}?` : `Remove ${f.shown}?`, r.pick === 'block' ? 'They cannot write to you or ask you again.' : 'You can add each other again.', r.pick === 'block' ? 'Block' : 'Remove', '.bad') && await act(r.pick, { name })) go('chats')
+  }
+  setTimeout(() => talk.name === name && drawTalk(true)); loadTalk(name)
+  return [h('div', { id: 'talk', 'aria-live': 'polite' }, h('p.dim', {}, 'One moment…')), h('form.say', { onsubmit: e => { e.preventDefault(); send() } }, h('button.round', { type: 'button', 'aria-label': 'Send a photo', onclick: album }, icon('photo')), h('button.round', { type: 'button', 'aria-label': 'Money and more', onclick: money }, '$'), input, h('button.round.main', { 'aria-label': 'Send' }, icon('send')))]
+}
+async function loadMarket(more) {
+  if (loadMarket.on) return; loadMarket.on = true
+  const r = await call('market', { find: market.find, ...(more && market.list?.length && { before: market.list.at(-1).id }) }); loadMarket.on = false
+  if (r.error) { market.list ??= []; tell(r.error) } else { market.list = more ? [...market.list, ...r.listings] : r.listings; market.more = r.more }
+  if (at()[0] === 'market') draw()
+}
+
+// ---- notifications
+const key = Uint8Array.from(atob((document.body.dataset.key ?? '').replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), apple = /iPhone|iPad/.test(navigator.userAgent)
+const worker = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null)
+function push() {
+  if (S.me.push || localStorage.getItem('ll-push') === 'no' || !key.length) return null
+  if (!('PushManager' in window)) return apple && !navigator.standalone ? h('p.note', {}, 'For notifications on an iPhone: press Share, Add to Home Screen, and open Leonida Link from there.') : null
+  return h('.note', {}, h('p', {}, 'Know when a friend writes or somebody wants your car.'), h('.acts', {}, button('Turn on notifications', async () => {
+    try {
+      if (await Notification.requestPermission() !== 'granted') return tell('They are blocked for this site in your browser.')
+      const reg = await worker; await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription()
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); act('push', sub.toJSON())
+    } catch { tell('It did not work in this browser.') }
+  }, '.main'), button('Not now', () => { localStorage.setItem('ll-push', 'no'); draw() })))
+}
+// ---- the frame
+function tabs() {
+  const k = at()[0], on = { chat: 'chats', sale: 'market', car: 'garage' }[k] ?? k, fresh = { chats: S.friends.reduce((n, f) => n + f.fresh, 0), home: S.asks.length + S.offers.length }
+  bar.replaceChildren(...TABS.map(([id, t]) => h('a', { href: '#' + id, 'aria-current': id === on ? 'page' : undefined }, icon(id), t, fresh[id] ? h('em', { 'aria-label': `${fresh[id]} new` }, String(Math.min(99, fresh[id]))) : null)))
+}
+function draw() {
+  if (!S) return
+  const [k, id] = at(), f = k === 'chat' && S.friends.find(f => f.name === id), deep = ['chat', 'sale', 'car'].includes(k)
+  document.body.dataset.page = k
+  const title = f ? f.shown : k === 'chat' ? 'Chat' : { sale: 'For sale', car: 'Your car' }[k] ?? TABS.find(t => t[0] === k)?.[1] ?? 'Home'
+  document.title = `${title} · Leonida Link`
+  top_.replaceChildren(...[deep && h('button.round', { type: 'button', 'aria-label': 'Back', onclick: back }, icon('back')), f && face(f), h(deep && k !== 'chat' ? 'p' : 'h1', {}, title, f?.on ? h('small', {}, 'Playing now') : null), !deep && h('button.me', { type: 'button', 'aria-label': 'You', onclick: you }, face(S.me))].filter(Boolean))
+  tabs()
+  if (k === 'market') {
+    let find = document.getElementById('find')
+    if (!find) { find = h('input', { id: 'find', type: 'search', placeholder: 'Search cars', 'aria-label': 'Search cars', value: market.find, oninput: () => { clearTimeout(find.t); find.t = setTimeout(() => { market.find = find.value.trim(); loadMarket() }, 350) } }); root.replaceChildren(find, h('div', { id: 'found' })) }
+    document.getElementById('found').replaceChildren(...[PAGES.market()].flat(9).filter(Boolean)); return
+  }
+  root.replaceChildren(...[k === 'chat' ? chat(id) : (Object.hasOwn(PAGES, k) ? PAGES[k] : PAGES.home)(id)].flat(9).filter(Boolean))
+}
+async function you() {
+  const s = S.me.save, r = await ask({ title: S.me.shown, text: [s ? `Your story: ${s.name}, linked ${day(s.since)}. You can choose another one in the game from ${day(s.next)} on.` : 'No story is linked yet. Do it in the game.'], options: [S.me.push ? { text: 'Turn off notifications', key: 'off' } : { text: 'Turn on notifications', key: 'on' }, { text: 'Your account', key: 'account' }, { text: 'Close' }] })
+  if (r?.pick === 'account') location.assign('/account')
+  if (r?.pick === 'on') { localStorage.removeItem('ll-push'); if (at()[0] === 'home') draw(); else go('home') }
+  if (r?.pick === 'off') { const sub = await (await worker)?.pushManager?.getSubscription(); await act('unpush', { endpoint: sub?.endpoint ?? '' }) }
+}
+let rev = null
+async function load() {
+  const r = await call('state')
+  if (r.error) { if (!S) root.replaceChildren(h('p.dim', {}, r.error), button('Try again', load, '.main')); return }
+  S = r; rev = Math.max(rev ?? 0, S.me.rev)
+  // whoever is writing in a chat keeps what they wrote
+  if (at()[0] === 'chat' && document.getElementById('talk')) tabs(); else draw()
+}
+async function listen() {
+  if (document.hidden || !S) return
+  try {
+    const { n } = await (await fetch('/api/leonida/bell/' + S.me.bell)).json()
+    if (n > rev) { rev = n; await load(); if (at()[0] === 'chat') loadTalk(at()[1]) }
+  } catch {}
+}
+addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.close()); draw(); if (at()[0] !== 'chat') scrollTo(0, 0) })
+document.addEventListener('visibilitychange', listen)
+setInterval(listen, 4000)
+load()
