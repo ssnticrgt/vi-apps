@@ -77,6 +77,7 @@ const toFriend = async how => {
 }
 async function askFor(f) { const n = await amount(`Ask ${f.shown} for`, S.limits.send, ['They can say yes or no.'], 'Ask'); if (n && await act('ask', { name: f.name, amount: n }) && talk.name === f.name) loadTalk(f.name) }
 const tile = (id, big, small, click, dot) => h('button.car', { type: 'button', onclick: click }, id ? photo(id) : h('span.photo.none', {}, icon('garage')), h('b', {}, big), h('small', {}, small), dot ? h('em', { 'aria-label': `${dot} offers` }, String(dot)) : null)
+const DMV = () => h('p.dim', {}, 'Every player lives in a universe of their own. Between them is the DMV, the Department of Multiversal Vehicles: a car in the app is there, and in no game.')
 const forSale = l => tile(l.photos[0], usd(l.price), l.car.name + (l.mine ? ', yours' : ''), () => go('sale-' + l.id))
 const empty = (k, title, text) => h('.empty', {}, h('span', {}, icon(k)), h('h2', {}, title), h('p', {}, text))
 async function addFriend() { const r = await ask({ title: 'Add a friend', text: ['Their name on the App Store.'], field: { most: 20 }, options: [{ text: 'Send request', key: 'yes', ok: true, cls: '.main' }, { text: 'Cancel' }] }); if (r) act('add', { name: r.value }) }
@@ -89,7 +90,7 @@ async function answerOffer(o) {
 const spell = t => { const mine = t.me ? t.give : t.want, theirs = t.me ? t.want : t.give, pays = t.me ? t.amount : -t.amount, l = (c, n) => [c && c.name, n > 0 && usd(n)].filter(Boolean).join(' and ') || 'Nothing'; return { get: l(theirs, -pays), give: l(mine, pays) } }
 async function trade(f) {
   const r = await call('cars', { name: f.name }); if (r.error) return tell(r.error)
-  const mine = S.cars.filter(c => !c.listing); if (!r.cars.length && !mine.length) return tell('Neither of you has a car to trade.')
+  const mine = S.cars.filter(c => !c.listing && !c.out); if (!r.cars.length && !mine.length) return tell('Neither of you has a car to trade.')
   const list = l => l.map(c => ({ text: c.name, key: c.id })), money = { text: 'Only money', key: 0 }, cancel = { text: 'Cancel', cls: '.plain' }
   const a = await ask({ title: `What do you want from ${f.shown}?`, options: [...list(r.cars), ...(mine.length ? [money] : []), cancel] }); if (!a) return
   const b = await ask({ title: 'What do you give?', options: [...list(mine), ...(a.pick ? [money] : []), cancel] }); if (!b) return
@@ -140,7 +141,7 @@ const PAGES = {
       : market.find ? empty('search', 'Nothing found', 'No car like that is for sale.') : empty('market', 'No cars for sale', 'Yours could be the first: sell it from the game.'), market.more && button('More', () => loadMarket(true))]
   },
   garage() {
-    return [S.cars.length ? h('.cars', {}, S.cars.map(c => tile(c.photos[0], c.name, c.listing ? `For sale, ${usd(c.listing.price)}` : 'In the garage', () => go('car-' + c.id), S.offers.filter(o => o.listing === c.listing?.id).length))) : empty('garage', 'Your garage is empty', 'In the game, get in a car and add it.'),
+    return [S.cars.length ? [h('.cars', {}, S.cars.map(c => tile(c.photos[0], c.name, c.listing ? `For sale, ${usd(c.listing.price)}` : c.out ? 'In your universe' : 'At the DMV', () => go('car-' + c.id), S.offers.filter(o => o.listing === c.listing?.id).length))), DMV()] : [empty('garage', 'No cars yet', 'Put one of yours in from the game, or buy one on the market.'), DMV()],
       S.sent.length > 0 && [h('h2', {}, 'Your offers'), h('.list', {}, S.sent.map(o => row({ left: h('span.dot', {}, icon('tag')), title: o.car, sub: ({ open: 'Waiting', yes: 'Accepted', no: 'Not accepted', off: 'Taken back' })[o.status] + (o.swap ? `, with your ${o.swap}` : ''), right: usd(o.amount), click: o.status === 'open' ? async () => { if (await sure('Your offer', `${usd(o.amount)} for the ${o.car}.`, 'Take it back')) act('refuse', { id: o.id }) } : null })))]]
   },
   bank() {
@@ -154,9 +155,10 @@ const PAGES = {
     return [c.photos.length > 0 && shots(c.photos, c.name), h('.name', {}, h('h1', {}, c.name), l && h('strong.money', {}, usd(l.price))), l?.note && h('p', {}, l.note),
       l && h('.list', {}, S.offers.filter(o => o.listing === l.id).map(o => row({ left: face(o), title: o.shown, sub: o.swap ? `And their ${o.swap}` : 'Offer', right: usd(o.amount), tint: 'money', click: () => answerOffer(o) }))),
       l ? [button('Change the price', async () => { const n = await amount('New price', S.limits.price, [`Now ${usd(l.price)}.`], 'Save'); if (n) act('price', { id: l.id, price: n }) }), button('Take it off the market', async () => { if (await sure('Take it off the market?', 'Open offers for it end too.', 'Take it off')) act('unsell', { id: l.id }) })]
+        : c.out ? h('p.dim', {}, 'It is in your universe. Put it into the app again, in the game, to sell or trade it.')
         : c.shots.length ? button('Sell it', async () => { const n = await amount('Price', S.limits.price, [`${c.name}, with the photos you took of it.`], 'Put it up for sale'); if (n && await act('sell', { car: c.id, price: n, note: '', photos: c.shots })) market.list = null }, '.main')
-        : h('p.dim', {}, 'To sell it, bring it to you in the game and take photos of it with the phone there.'), facts(c),
-      !l && button('Remove from the app', async () => { if (await sure('Remove from the app?', `The ${c.name} leaves your garage here. Nothing in your game is deleted.`, 'Remove', '.bad') && await act('scrap', { car: c.id })) go('garage') }, '.plain')]
+        : h('p.dim', {}, 'It waits at the DMV. In the game you can bring it to your universe, or trade it from here. To sell it, it needs photos you took.'), facts(c),
+      !l && button(c.out ? 'Take off this list' : 'Scrap it', async () => { if (await (c.out ? sure('Take it off this list?', `The ${c.name} stays in your game.`, 'Take off') : sure('Scrap it?', `The ${c.name} is at the DMV and in no game. Scrapped, it is gone for good.`, 'Scrap it', '.bad')) && await act('scrap', { car: c.id })) go('garage') }, '.plain')]
   },
   sale(id) {
     const l = market.list?.find(l => l.id === Number(id))
@@ -164,7 +166,7 @@ const PAGES = {
     return [shots(l.photos, l.car.name), h('.name', {}, h('h1', {}, l.car.name), h('strong.money', {}, usd(l.price))), h('p.dim', {}, l.mine ? 'Yours' : `by ${l.by.shown}`), l.note && h('p', {}, l.note),
       l.mine ? button('Open in Garage', () => go('garage')) : [button(`Buy for ${usd(l.price)}`, async () => {
         if (S.me.money < l.price) return tell(`You have ${usd(S.me.money)}. Top up in the game.`)
-        if (await sure('Buy it?', `${l.car.name} for ${usd(l.price)}. It goes to your garage.`, 'Buy') && await act('buy', { id: l.id, price: l.price })) { market.list = null; go('garage') } else market.list = null
+        if (await sure('Buy it?', `${l.car.name} for ${usd(l.price)}. It waits for you at the DMV.`, 'Buy') && await act('buy', { id: l.id, price: l.price })) { market.list = null; go('garage') } else market.list = null
       }, '.main'), button('Make an offer', () => offer(l))], facts(l.car), !l.mine && button('Report', async () => { if (await sure('Report this car?', 'Someone who runs the site looks at its photos and words.', 'Report')) act('report', { listing: l.id }) }, '.plain')]
   },
 }
@@ -176,7 +178,7 @@ async function loadOne(id) {
   if (r.listing || at()[0] === 'sale') { if (!r.listing) root.replaceChildren(h('p.dim', {}, 'That car is not for sale any more.')); else draw() }
 }
 async function offer(l) {
-  const free = S.cars.filter(c => !c.listing), r = await ask({ title: 'What do you offer?', text: [`${l.car.name}, ${usd(l.price)}.`], options: [{ text: 'Money', key: 0, cls: '.main' }, ...free.map(c => ({ text: `My ${c.name}`, key: c.id })), { text: 'Cancel' }] }); if (!r) return
+  const free = S.cars.filter(c => !c.listing && !c.out), r = await ask({ title: 'What do you offer?', text: [`${l.car.name}, ${usd(l.price)}.`], options: [{ text: 'Money', key: 0, cls: '.main' }, ...free.map(c => ({ text: `My ${c.name}`, key: c.id })), { text: 'Cancel' }] }); if (!r) return
   const n = await amount(r.pick ? 'Money on top' : 'Your offer', S.limits.price, [`You have ${usd(S.me.money)}.`, ...(r.pick ? ['Leave it at 0 to offer only the car.'] : [])], 'Send offer', r.pick ? 0 : 1)
   if (n !== null) act('offer', { id: l.id, amount: n, ...(r.pick && { car: r.pick }) })
 }
