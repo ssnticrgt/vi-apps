@@ -107,7 +107,7 @@ const PAGES = {
       : market.find ? empty('search', 'Nothing found', 'No car like that is for sale.') : empty('market', 'No cars for sale', 'Yours could be the first: sell it from the game.'), market.more && button('More', () => loadMarket(true))]
   },
   garage() {
-    return [S.cars.length ? h('.cars', {}, S.cars.map(c => tile(c.listing?.photos[0], c.name, c.listing ? `For sale, ${usd(c.listing.price)}` : 'In the garage', () => go('car-' + c.id), S.offers.filter(o => o.listing === c.listing?.id).length))) : empty('garage', 'Your garage is empty', 'In the game, get in a car and add it.'),
+    return [S.cars.length ? h('.cars', {}, S.cars.map(c => tile(c.photos[0], c.name, c.listing ? `For sale, ${usd(c.listing.price)}` : 'In the garage', () => go('car-' + c.id), S.offers.filter(o => o.listing === c.listing?.id).length))) : empty('garage', 'Your garage is empty', 'In the game, get in a car and add it.'),
       S.sent.length > 0 && [h('h2', {}, 'Your offers'), h('.list', {}, S.sent.map(o => row({ left: h('span.dot', {}, icon('tag')), title: o.car, sub: ({ open: 'Waiting', yes: 'Accepted', no: 'Not accepted', off: 'Taken back' })[o.status] + (o.swap ? `, with your ${o.swap}` : ''), right: usd(o.amount), click: o.status === 'open' ? async () => { if (await sure('Your offer', `${usd(o.amount)} for the ${o.car}.`, 'Take it back')) act('refuse', { id: o.id }) } : null })))]]
   },
   bank() {
@@ -118,10 +118,12 @@ const PAGES = {
   car(id) {
     const c = S.cars.find(c => c.id === Number(id)), l = c?.listing
     if (!c) return h('p.dim', {}, 'That car is not yours any more.')
-    return [l && shots(l.photos, c.name), h('.name', {}, h('h1', {}, c.name), l && h('strong.money', {}, usd(l.price))), l?.note && h('p', {}, l.note),
+    return [c.photos.length > 0 && shots(c.photos, c.name), h('.name', {}, h('h1', {}, c.name), l && h('strong.money', {}, usd(l.price))), l?.note && h('p', {}, l.note),
       l && h('.list', {}, S.offers.filter(o => o.listing === l.id).map(o => row({ left: face(o), title: o.shown, sub: o.swap ? `And their ${o.swap}` : 'Offer', right: usd(o.amount), tint: 'money', click: () => answerOffer(o) }))),
       l ? [button('Change the price', async () => { const n = await amount('New price', S.limits.price, [`Now ${usd(l.price)}.`], 'Save'); if (n) act('price', { id: l.id, price: n }) }), button('Take it off the market', async () => { if (await sure('Take it off the market?', 'Open offers for it end too.', 'Take it off')) act('unsell', { id: l.id }) })]
-        : h('p.dim', {}, 'To sell it, bring it to you in the game and take photos of it with the phone there.'), facts(c)]
+        : c.shots.length ? button('Sell it', async () => { const n = await amount('Price', S.limits.price, [`${c.name}, with the photos you took of it.`], 'Put it up for sale'); if (n && await act('sell', { car: c.id, price: n, note: '', photos: c.shots })) market.list = null }, '.main')
+        : h('p.dim', {}, 'To sell it, bring it to you in the game and take photos of it with the phone there.'), facts(c),
+      !l && button('Remove from the app', async () => { if (await sure('Remove from the app?', `The ${c.name} leaves your garage here. Nothing in your game is deleted.`, 'Remove', '.bad') && await act('scrap', { car: c.id })) go('garage') }, '.plain')]
   },
   sale(id) {
     const l = market.list?.find(l => l.id === Number(id))
@@ -223,8 +225,13 @@ function draw() {
   }
   root.replaceChildren(...[k === 'chat' ? chat(id) : (Object.hasOwn(PAGES, k) ? PAGES[k] : PAGES.home)(id)].flat(9).filter(Boolean))
 }
+async function tests() { // only for who runs the site: somebody to try everything with
+  const r = await ask({ title: 'Test player', text: [S.test.on ? 'What should it do? It also answers whatever you do with it. Only you see it.' : 'It answers messages, sends and asks for money, and buys and sells cars. Only you see it.'], options: [...(S.test.on ? S.test.can.map(([key, text]) => ({ key, text })) : [{ key: 'start', text: 'Start', cls: '.main' }]), { text: 'Close', cls: '.plain' }] })
+  if (r && await act('practice', { what: r.pick })) { market.list = null; if (r.pick === 'start') go('chat-test.player') }
+}
 async function you() {
-  const s = S.me.save, r = await ask({ title: S.me.shown, text: [s ? `Your story: ${s.name}, linked ${day(s.since)}. You can choose another one in the game from ${day(s.next)} on.` : 'No story is linked yet. Do it in the game.'], options: [S.me.push ? { text: 'Turn off notifications', key: 'off' } : { text: 'Turn on notifications', key: 'on' }, { text: 'Your account', key: 'account' }, { text: 'Close' }] })
+  const s = S.me.save, r = await ask({ title: S.me.shown, text: [s ? `Your story: ${s.name}, linked ${day(s.since)}. You can choose another one in the game from ${day(s.next)} on.` : 'No story is linked yet. Do it in the game.'], options: [S.me.push ? { text: 'Turn off notifications', key: 'off' } : { text: 'Turn on notifications', key: 'on' }, S.test && { text: 'Test player', key: 'test' }, { text: 'Your account', key: 'account' }, { text: 'Close' }].filter(Boolean) })
+  if (r?.pick === 'test') return tests()
   if (r?.pick === 'account') location.assign('/account')
   if (r?.pick === 'on') { localStorage.removeItem('ll-push'); if (at()[0] === 'home') draw(); else go('home') }
   if (r?.pick === 'off') { const sub = await (await worker)?.pushManager?.getSubscription(); await act('unpush', { endpoint: sub?.endpoint ?? '' }) }
