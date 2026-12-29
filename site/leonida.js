@@ -11,7 +11,8 @@ const h = (tag, set = {}, ...kids) => {
 const usd = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US')
 const ago = d => { const s = (Date.now() - new Date(d)) / 1000; return !d ? '' : s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h` : s < 2592000 ? `${Math.floor(s / 86400)} d` : new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) }
 const day = d => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
-const ICONS = { home: 'M4 11 12 4l8 7M6 9.5V20h12V9.5', chats: 'M4 5h16v11H11l-4 4v-4H4z', market: 'M4 4h8l8 8-8 8-8-8zM8 8h.01', garage: 'M4 13l2-6h12l2 6v5H4zM4 13h16M7.5 16h.01M16.5 16h.01', bank: 'M3 6h18v13H3zM3 10h18', back: 'M15 5l-7 7 7 7', send: 'M4 12 20 4l-6 16-3-7z', photo: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6', more: 'M5 12h.01M12 12h.01M19 12h.01' }
+// Lucide, ISC license: /img/lucide.txt
+const ICONS = { home: 'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', chats: 'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719', market: 'M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05', garage: 'M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M9 17h6M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', bank: 'M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4', back: 'M0 0m15 18-6-6 6-6', send: 'M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3 9.34 14.66', photo: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M0 0m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21', more: 'M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0', friend: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M19 8L19 14M22 11L16 11', ask: 'M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17M0 0m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9M0 0m2 16 6 6M13.1 9a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0M3 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', link: 'M0 0m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13M0 0m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11M0 0m9 15 6-6', into: 'M17 7 7 17M17 17H7V7', out: 'M7 7h10v10M7 17 17 7', search: 'M0 0m21 21-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0', tag: 'M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42zM7 7.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0' }
 const icon = k => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[k]); s.append(p); return s }
 const face = (p, big) => h('span.face' + (big ? '.big' : ''), {}, h('img', { src: `/img/a/${p.face}.svg`, alt: '', width: 48, height: 48 }), p.on ? h('i', { title: 'Playing now' }) : null)
 const photo = (id, alt = '') => h('img.photo', { src: '/api/leonida/photo/' + id, alt, loading: 'lazy', width: 960, height: 540 })
@@ -57,18 +58,27 @@ const sure = async (title, text, yes, cls = '.main') => (await ask({ title, text
 const amount = async (title, most, text = [], yes = 'Continue', least = 1) => (await ask({ title, text, field: { money: true, top: most, least, hint: '$0' }, options: [{ text: yes, key: 'yes', ok: true, cls: '.main' }, { text: 'Cancel' }] }))?.value ?? null
 
 // ---- where one is: #market, #chat-maya, #car-12, #sale-4
-const TABS = [['home', 'Home'], ['chats', 'Chats'], ['market', 'Market'], ['garage', 'Garage'], ['bank', 'Bank']]
+const TABS = [['chats', 'Chats'], ['market', 'Market'], ['home', 'Home'], ['garage', 'Garage'], ['bank', 'Bank']]
 const at = () => { const [k, ...r] = location.hash.slice(1).split('-'); return [k || 'home', r.join('-')] }
 const go = to => { location.hash = to }
 const back = () => { const [k] = at(); go({ chat: 'chats', sale: 'market', car: 'garage' }[k] ?? 'home') }
 const row = ({ left, title, sub, right, tint, dot, click }) => h(click ? 'button.row' : 'div.row', { type: click ? 'button' : undefined, onclick: click }, left, h('span.words', {}, h('b', {}, title), sub ? h('small', {}, sub) : null), h('span.end', {}, right ? h('span' + (tint ? '.' + tint : ''), {}, right) : null, dot ? h('em', {}, String(dot)) : null))
 const friendRow = f => row({ left: face(f), title: f.shown, sub: f.last || (f.on ? 'Playing now' : 'Say hello'), right: ago(f.at), dot: f.fresh, click: () => go('chat-' + f.name) })
-const card = () => h('section.card', {}, h('small', {}, 'Leonida Link'), h('strong', {}, usd(S.me.money)), h('span', {}, S.me.shown), S.me.save ? h('span', {}, S.me.save.name) : null)
+const card = () => h('section.card', {}, h('b', {}, 'In your bank'), icon('link'), h('strong', {}, usd(S.me.money)), S.me.save && h('small', {}, `Story: ${S.me.save.name}`))
+const actions = list => h('.quick', {}, list.map(([text, k, click]) => h('button', { type: 'button', onclick: click }, h('span', {}, icon(k)), text)))
+const toFriend = async how => {
+  if (!S.friends.length) return addFriend()
+  const r = await ask({ title: 'Choose a friend', options: [...S.friends.map(f => ({ text: f.shown, key: f.name })), { text: 'Cancel', cls: '.plain' }] }), f = r && S.friends.find(f => f.name === r.pick); if (f) how === 'ask' ? askFor(f) : pay(f)
+}
+async function askFor(f) { const n = await amount(`Ask ${f.shown} for`, S.limits.send, ['They can say yes or no.'], 'Ask'); if (n && await act('ask', { name: f.name, amount: n }) && talk.name === f.name) loadTalk(f.name) }
+const tile = (id, big, small, click, dot) => h('button.car', { type: 'button', onclick: click }, id ? photo(id) : h('span.photo.none', {}, icon('garage')), h('b', {}, big), h('small', {}, small), dot ? h('em', { 'aria-label': `${dot} offers` }, String(dot)) : null)
+const forSale = l => tile(l.photos[0], usd(l.price), l.car.name + (l.mine ? ', yours' : ''), () => go('sale-' + l.id))
+const empty = (k, title, text) => h('.empty', {}, h('span', {}, icon(k)), h('h2', {}, title), h('p', {}, text))
 async function addFriend() { const r = await ask({ title: 'Add a friend', text: ['Their name on the App Store.'], field: { most: 20 }, options: [{ text: 'Send request', key: 'yes', ok: true, cls: '.main' }, { text: 'Cancel' }] }); if (r) act('add', { name: r.value }) }
 async function answerAsk(a) { const r = await ask({ title: a.shown, text: ['Wants to be your friend.'], options: [{ text: 'Accept', key: 'yes', cls: '.main' }, { text: 'Say no', key: 'remove' }, { text: 'Block', key: 'block', cls: '.bad' }] }); if (r) act(r.pick, { name: a.name }) }
 async function answerOffer(o) {
   const r = await ask({ title: `${o.shown} offers ${[o.amount && usd(o.amount), o.swap && `their ${o.swap}`].filter(Boolean).join(' and ')}`, text: [`For your ${o.car}. If you accept, it is theirs right away.`], options: [{ text: 'Accept', key: 'take', cls: '.main' }, { text: 'Say no', key: 'refuse' }, { text: 'Later' }] })
-  if (r) act(r.pick, { id: o.id })
+  if (r && await act(r.pick, { id: o.id })) market.list = null
 }
 async function pay(f) {
   if (S.me.money < 1) return tell('Your bank is empty. Top up in the game.')
@@ -78,28 +88,32 @@ async function pay(f) {
 const PAGES = {
   home() {
     const todo = [...S.asks.map(a => row({ left: face(a), title: a.shown, sub: 'Wants to be your friend', click: () => answerAsk(a) })), ...S.offers.map(o => row({ left: face(o), title: `${o.shown} made an offer`, sub: `For your ${o.car}`, right: usd(o.amount), tint: 'money', click: () => answerOffer(o) }))]
-    return [card(), !S.me.save && h('p.note', {}, 'Open Leonida Link in the game and link your story: then you can top up and add cars.'), push(),
+    const fresh = (market.list ?? []).filter(l => !l.mine && !market.find).slice(0, 2)
+    if (!market.list) loadMarket()
+    return [card(), actions([['Send', 'send', () => toFriend('send')], ['Ask', 'ask', () => toFriend('ask')], ['Add friend', 'friend', addFriend]]),
+      !S.me.save && h('p.note', {}, 'Open Leonida Link in the game and link your story: then you can top up and add cars.'), push(),
       todo.length > 0 && [h('h2', {}, 'For you'), h('.list', {}, todo)],
-      h('h2', {}, 'Friends'), S.friends.length ? h('.list', {}, S.friends.slice(0, 5).map(friendRow)) : h('p.dim', {}, 'Add the people you play with to talk, send money and show them your cars.'), !S.friends.length && button('Add a friend', addFriend, '.main')]
+      h('h2', {}, 'Friends'), S.friends.length ? h('.people', {}, S.friends.map(f => h('button', { type: 'button', onclick: () => go('chat-' + f.name) }, face(f), f.fresh ? h('em', { 'aria-label': `${f.fresh} new` }, String(f.fresh)) : null, h('span', {}, f.shown)))) : h('p.dim', {}, 'Add the people you play with to talk, send money and show them your cars.'),
+      fresh.length > 0 && [h('h2', {}, 'New on the market'), h('.cars', {}, fresh.map(forSale))]]
   },
   chats() {
-    return [S.friends.length ? h('.list', {}, S.friends.map(friendRow)) : h('p.dim', {}, 'Nobody here yet. Your friends need an App Store account too.'), button('Add a friend', addFriend, S.friends.length ? '' : '.main'),
+    return [S.friends.length ? h('.list', {}, S.friends.map(friendRow)) : empty('chats', 'Nobody here yet', 'Your friends need an App Store account too. Add them by their name there.'), S.friends.length ? row({ left: h('span.dot', {}, icon('friend')), title: 'Add a friend', click: addFriend }) : button('Add a friend', addFriend, '.main'),
       S.asked.length > 0 && [h('h2', {}, 'Waiting for their answer'), h('.list', {}, S.asked.map(a => row({ left: face(a), title: a.shown, click: async () => { if (await sure(a.shown, 'Has not answered yet.', 'Take it back')) act('remove', { name: a.name }) } })))],
       S.blocked.length > 0 && [h('h2', {}, 'Blocked'), h('.list', {}, S.blocked.map(a => row({ left: face(a), title: a.shown, click: async () => { if (await sure(a.shown, 'Is blocked.', 'Unblock')) act('remove', { name: a.name }) } })))]]
   },
   market() {
     if (!market.list) { loadMarket(); return h('p.dim', {}, 'Looking…') }
-    return [market.list.length ? h('.cars', {}, market.list.map(l => h('button.car', { type: 'button', onclick: () => go('sale-' + l.id) }, photo(l.photos[0]), h('span', {}, h('b', {}, l.car.name), h('b.money', {}, usd(l.price))), h('small', {}, l.mine ? 'Yours' : l.by.shown, h('span', {}, ago(l.at))))))
-      : h('p.dim', {}, market.find ? 'No car like that is for sale.' : 'No cars for sale right now. Add yours in the game.'), market.more && button('More', () => loadMarket(true))]
+    return [market.list.length ? h('.cars', {}, market.list.map(forSale))
+      : market.find ? empty('search', 'Nothing found', 'No car like that is for sale.') : empty('market', 'No cars for sale', 'Yours could be the first: sell it from the game.'), market.more && button('More', () => loadMarket(true))]
   },
   garage() {
-    return [S.cars.length ? h('.list', {}, S.cars.map(c => row({ left: c.listing ? photo(c.listing.photos[0]) : null, title: c.name, sub: c.listing ? 'For sale' : 'In the garage', right: c.listing && usd(c.listing.price), tint: 'money', dot: S.offers.filter(o => o.listing === c.listing?.id).length, click: () => go('car-' + c.id) }))) : h('p.dim', {}, 'Your garage is empty. In the game, get in a car and add it.'),
-      S.sent.length > 0 && [h('h2', {}, 'Your offers'), h('.list', {}, S.sent.map(o => row({ title: o.car, sub: ({ open: 'Waiting', yes: 'Accepted', no: 'Not accepted', off: 'Taken back' })[o.status] + (o.swap ? `, with your ${o.swap}` : ''), right: usd(o.amount), click: o.status === 'open' ? async () => { if (await sure('Your offer', `${usd(o.amount)} for the ${o.car}.`, 'Take it back')) act('refuse', { id: o.id }) } : null })))]]
+    return [S.cars.length ? h('.cars', {}, S.cars.map(c => tile(c.listing?.photos[0], c.name, c.listing ? `For sale, ${usd(c.listing.price)}` : 'In the garage', () => go('car-' + c.id), S.offers.filter(o => o.listing === c.listing?.id).length))) : empty('garage', 'Your garage is empty', 'In the game, get in a car and add it.'),
+      S.sent.length > 0 && [h('h2', {}, 'Your offers'), h('.list', {}, S.sent.map(o => row({ left: h('span.dot', {}, icon('tag')), title: o.car, sub: ({ open: 'Waiting', yes: 'Accepted', no: 'Not accepted', off: 'Taken back' })[o.status] + (o.swap ? `, with your ${o.swap}` : ''), right: usd(o.amount), click: o.status === 'open' ? async () => { if (await sure('Your offer', `${usd(o.amount)} for the ${o.car}.`, 'Take it back')) act('refuse', { id: o.id }) } : null })))]]
   },
   bank() {
-    return [card(), S.friends.length > 0 && button('Send to a friend', async () => { const r = await ask({ title: 'Send to', options: [...S.friends.map(f => ({ text: f.shown, key: f.name })), { text: 'Cancel' }] }); if (r) pay(S.friends.find(f => f.name === r.pick)) }, '.main'),
+    return [card(), actions([['Send', 'send', () => toFriend('send')], ['Ask', 'ask', () => toFriend('ask')]]),
       h('p.dim', {}, 'Top up and take out in the game: the money comes from your wallet there.'), h('h2', {}, 'Activity'),
-      S.money.length ? h('.list', {}, S.money.map(m => row({ title: m.what, sub: [m.note, ago(m.at)].filter(Boolean).join(', '), right: (m.amount > 0 ? '+' : '') + usd(m.amount), tint: m.amount > 0 ? 'money' : '' }))) : h('p.dim', {}, 'Nothing yet.')]
+      S.money.length ? h('.list', {}, S.money.map(m => row({ left: h('span.dot', {}, icon(m.amount > 0 ? 'into' : 'out')), title: m.what, sub: [m.note, ago(m.at)].filter(Boolean).join(', '), right: (m.amount > 0 ? '+' : '') + usd(m.amount), tint: 'money' }))) : h('p.dim', {}, 'Nothing yet.')]
   },
   car(id) {
     const c = S.cars.find(c => c.id === Number(id)), l = c?.listing
@@ -162,17 +176,17 @@ function chat(name) {
   const money = async () => {
     const r = await ask({ title: f.shown, options: [{ text: 'Send money', key: 'send', cls: '.main' }, { text: 'Ask for money', key: 'ask' }, { text: 'Remove friend', key: 'remove' }, { text: 'Block', key: 'block', cls: '.bad' }, { text: 'Cancel' }] }); if (!r) return
     if (r.pick === 'send') return pay(f)
-    if (r.pick === 'ask') { const n = await amount(`Ask ${f.shown} for`, S.limits.send, ['They can say yes or no.'], 'Ask'); if (n && await act('ask', { name, amount: n })) loadTalk(name); return }
+    if (r.pick === 'ask') return askFor(f)
     if (await sure(r.pick === 'block' ? `Block ${f.shown}?` : `Remove ${f.shown}?`, r.pick === 'block' ? 'They cannot write to you or ask you again.' : 'You can add each other again.', r.pick === 'block' ? 'Block' : 'Remove', '.bad') && await act(r.pick, { name })) go('chats')
   }
   setTimeout(() => talk.name === name && drawTalk(true)); loadTalk(name)
-  return [h('div', { id: 'talk', 'aria-live': 'polite' }, h('p.dim', {}, 'One moment…')), h('form.say', { onsubmit: e => { e.preventDefault(); send() } }, h('button.round', { type: 'button', 'aria-label': 'Send a photo', onclick: album }, icon('photo')), h('button.round', { type: 'button', 'aria-label': 'Money and more', onclick: money }, '$'), input, h('button.round.main', { 'aria-label': 'Send' }, icon('send')))]
+  return [h('div', { id: 'talk', 'aria-live': 'polite' }, h('p.dim', {}, 'One moment…')), h('form.say', { onsubmit: e => { e.preventDefault(); send() } }, h('button.round', { type: 'button', 'aria-label': 'Send a photo', onclick: album }, icon('photo')), h('button.round', { type: 'button', 'aria-label': 'Money and more', onclick: money }, icon('ask')), input, h('button.round.main', { 'aria-label': 'Send' }, icon('send')))]
 }
 async function loadMarket(more) {
   if (loadMarket.on) return; loadMarket.on = true
   const r = await call('market', { find: market.find, ...(more && market.list?.length && { before: market.list.at(-1).id }) }); loadMarket.on = false
   if (r.error) { market.list ??= []; tell(r.error) } else { market.list = more ? [...market.list, ...r.listings] : r.listings; market.more = r.more }
-  if (at()[0] === 'market') draw()
+  if (at()[0] === 'market' || at()[0] === 'home' && market.list.length) draw()
 }
 
 // ---- notifications
@@ -192,15 +206,15 @@ function push() {
 // ---- the frame
 function tabs() {
   const k = at()[0], on = { chat: 'chats', sale: 'market', car: 'garage' }[k] ?? k, fresh = { chats: S.friends.reduce((n, f) => n + f.fresh, 0), home: S.asks.length + S.offers.length }
-  bar.replaceChildren(...TABS.map(([id, t]) => h('a', { href: '#' + id, 'aria-current': id === on ? 'page' : undefined }, icon(id), t, fresh[id] ? h('em', { 'aria-label': `${fresh[id]} new` }, String(Math.min(99, fresh[id]))) : null)))
+  bar.replaceChildren(...TABS.map(([id, t]) => h('a', { href: '#' + id, 'aria-current': id === on ? 'page' : undefined, className: id === 'home' ? 'mid' : '' }, h('span', {}, icon(id)), h('b', {}, t), fresh[id] ? h('em', { 'aria-label': `${fresh[id]} new` }, String(Math.min(99, fresh[id]))) : null)))
 }
 function draw() {
   if (!S) return
   const [k, id] = at(), f = k === 'chat' && S.friends.find(f => f.name === id), deep = ['chat', 'sale', 'car'].includes(k)
   document.body.dataset.page = k
-  const title = f ? f.shown : k === 'chat' ? 'Chat' : { sale: 'For sale', car: 'Your car' }[k] ?? TABS.find(t => t[0] === k)?.[1] ?? 'Home'
+  const title = f ? f.shown : k === 'chat' ? 'Chat' : { sale: 'For sale', car: 'Your car' }[k] ?? TABS.find(t => t[0] === k)?.[1] ?? 'Home', shown = title === 'Home' ? 'Leonida Link' : title
   document.title = `${title} · Leonida Link`
-  top_.replaceChildren(...[deep && h('button.round', { type: 'button', 'aria-label': 'Back', onclick: back }, icon('back')), f && face(f), h(deep && k !== 'chat' ? 'p' : 'h1', {}, title, f?.on ? h('small', {}, 'Playing now') : null), !deep && h('button.me', { type: 'button', 'aria-label': 'You', onclick: you }, face(S.me))].filter(Boolean))
+  top_.replaceChildren(...[deep && h('button.round', { type: 'button', 'aria-label': 'Back', onclick: back }, icon('back')), f && face(f), h(deep && k !== 'chat' ? 'p' : 'h1', {}, shown, f?.on ? h('small', {}, 'Playing now') : null), !deep && h('button.me', { type: 'button', 'aria-label': 'You', onclick: you }, face(S.me))].filter(Boolean))
   tabs()
   if (k === 'market') {
     let find = document.getElementById('find')
