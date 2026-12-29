@@ -85,6 +85,33 @@ async function answerOffer(o) {
   const r = await ask({ title: `${o.shown} offers ${[o.amount && usd(o.amount), o.swap && `their ${o.swap}`].filter(Boolean).join(' and ')}`, text: [`For your ${o.car}. If you accept, it is theirs right away.`], options: [{ text: 'Accept', key: 'take', cls: '.main' }, { text: 'Say no', key: 'refuse' }, { text: 'Later' }] })
   if (r && await act(r.pick, { id: o.id })) market.list = null
 }
+// ---- a trade with a friend: which car of theirs, which of yours, and who adds money
+const spell = t => { const mine = t.me ? t.give : t.want, theirs = t.me ? t.want : t.give, pays = t.me ? t.amount : -t.amount, l = (c, n) => [c && c.name, n > 0 && usd(n)].filter(Boolean).join(' and ') || 'Nothing'; return { get: l(theirs, -pays), give: l(mine, pays) } }
+async function trade(f) {
+  const r = await call('cars', { name: f.name }); if (r.error) return tell(r.error)
+  const mine = S.cars.filter(c => !c.listing); if (!r.cars.length && !mine.length) return tell('Neither of you has a car to trade.')
+  const list = l => l.map(c => ({ text: c.name, key: c.id })), money = { text: 'Only money', key: 0 }, cancel = { text: 'Cancel', cls: '.plain' }
+  const a = await ask({ title: `What do you want from ${f.shown}?`, options: [...list(r.cars), ...(mine.length ? [money] : []), cancel] }); if (!a) return
+  const b = await ask({ title: 'What do you give?', options: [...list(mine), ...(a.pick ? [money] : []), cancel] }); if (!b) return
+  let n = 0
+  if (a.pick && b.pick) {
+    const c = await ask({ title: 'Does anybody add money?', options: [{ text: 'No, only the cars', key: 'no', cls: '.main' }, { text: 'I add money', key: 'me' }, { text: `${f.shown} adds money`, key: 'them' }, cancel] }); if (!c) return
+    if (c.pick !== 'no') { n = await amount(c.pick === 'me' ? 'You add' : `${f.shown} adds`, S.limits.price, [`You have ${usd(S.me.money)}.`]); if (!n) return; if (c.pick === 'them') n = -n }
+  } else { n = await amount(a.pick ? 'How much do you pay?' : 'How much do you ask?', S.limits.price, a.pick ? [`You have ${usd(S.me.money)}.`] : ['Leave it at 0 to give it away.'], 'Continue', a.pick ? 1 : 0); if (n === null) return; if (!a.pick) n = -n }
+  const s = spell({ me: true, amount: n, want: r.cars.find(c => c.id === a.pick), give: mine.find(c => c.id === b.pick) })
+  if (!await sure(`Offer it to ${f.shown}?`, `You get: ${s.get}. You give: ${s.give}.`, 'Send offer')) return
+  if (await act('trade', { name: f.name, amount: n, ...(a.pick && { want: a.pick }), ...(b.pick && { give: b.pick }) }) && talk.name === f.name) loadTalk(f.name)
+}
+async function answerTrade(m, yes) {
+  if (yes) { const s = spell(m); if (!await sure('Accept the trade?', `You get: ${s.get}. You give: ${s.give}. It happens right away.`, 'Accept')) return }
+  await act('deal', { id: m.id, yes }); if (talk.name) loadTalk(talk.name)
+}
+const TRADE = { yes: 'Done', no: 'Not accepted', off: 'Taken back' }
+function tradeCard(m) {
+  const s = spell(m), theirs = m.me ? m.want : m.give, side = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v))
+  return [theirs?.photo && photo(theirs.photo, theirs.name), h('strong', {}, 'Trade'), h('dl', {}, side('You get', s.get), side('You give', s.give)),
+    m.state !== 'open' ? h('small', {}, TRADE[m.state]) : h('.acts', {}, m.me ? button('Take it back', () => answerTrade(m, false)) : [button('Accept', () => answerTrade(m, true), '.main'), button('Say no', () => answerTrade(m, false))])]
+}
 async function pay(f) {
   if (S.me.money < 1) return tell('Your bank is empty. Top up in the game.')
   const n = await amount(`Send to ${f.shown}`, Math.min(S.me.money, S.limits.send), [`You have ${usd(S.me.money)}.`]); if (!n) return
@@ -92,7 +119,8 @@ async function pay(f) {
 }
 const PAGES = {
   home() {
-    const todo = [...S.asks.map(a => row({ left: face(a), title: a.shown, sub: 'Wants to be your friend', click: () => answerAsk(a) })), ...S.offers.map(o => row({ left: face(o), title: `${o.shown} made an offer`, sub: `For your ${o.car}`, right: usd(o.amount), tint: 'money', click: () => answerOffer(o) }))]
+    const todo = [...S.asks.map(a => row({ left: face(a), title: a.shown, sub: 'Wants to be your friend', click: () => answerAsk(a) })), ...S.offers.map(o => row({ left: face(o), title: `${o.shown} made an offer`, sub: `For your ${o.car}`, right: usd(o.amount), tint: 'money', click: () => answerOffer(o) })),
+      ...S.trades.filter(t => !t.me && t.state === 'open').map(t => row({ left: face(t), title: `${t.shown} offers a trade`, sub: `You get: ${spell(t).get}`, click: () => go('chat-' + t.name) }))]
     const fresh = (market.list ?? []).filter(l => !l.mine && !market.find).slice(0, 2)
     if (!market.list) loadMarket()
     return [card(), actions([['Send', 'send', () => toFriend('send')], ['Ask', 'ask', () => toFriend('ask')], ['Add friend', 'friend', addFriend]]),
@@ -166,7 +194,7 @@ function drawTalk(down) {
   const box = document.getElementById('talk'); if (!box) return
   const stays = !down && box.scrollTop + box.clientHeight < box.scrollHeight - 40, was = box.scrollTop
   box.replaceChildren(...(talk.list.length ? talk.list.map(m => {
-    const inside = m.kind === 'photo' ? photo(m.photo, 'Photo') : m.kind === 'text' ? h('p', {}, m.body) : [h('strong', {}, usd(m.amount)), h('small', {}, m.kind === 'money' ? (m.me ? 'Sent' : 'For you') + (m.body ? `: ${m.body}` : '') : m.state === 'paid' ? 'Paid' : m.state === 'no' ? 'Not paid' : m.me ? 'You asked for it' : 'Asks you for it'),
+    const inside = m.kind === 'photo' ? photo(m.photo, 'Photo') : m.kind === 'text' ? h('p', {}, m.body) : m.kind === 'trade' ? tradeCard(m) : [h('strong', {}, usd(m.amount)), h('small', {}, m.kind === 'money' ? (m.me ? 'Sent' : 'For you') + (m.body ? `: ${m.body}` : '') : m.state === 'paid' ? 'Paid' : m.state === 'no' ? 'Not paid' : m.me ? 'You asked for it' : 'Asks you for it'),
       m.kind === 'ask' && m.state === 'open' && !m.me && h('.acts', {}, button('Send', async () => { await act('answer', { id: m.id, yes: true }); loadTalk(talk.name) }, '.main'), button('Say no', async () => { await act('answer', { id: m.id, yes: false }); loadTalk(talk.name) }))]
     return h(`div.m.${m.kind}${m.me ? '.me' : ''}`, {}, inside, h('time', {}, ago(m.at)), !m.me && (m.kind === 'text' || m.kind === 'photo') && h('button.flag', { type: 'button', 'aria-label': 'Report this message', onclick: async () => { if (await sure('Report this message?', 'Someone who runs the site looks at it.', 'Report')) act('report', { message: m.id }) } }, icon('more')))
   }) : [h('p.dim', {}, 'Say hello.')]))
@@ -181,13 +209,14 @@ function chat(name) {
     const d = h('dialog', { 'aria-label': 'Your photos', onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close() } }, h('form', {}, h('h2', {}, 'Your photos'), h('.album', {}, S.album.map(p => h('button', { type: 'button', 'aria-label': 'Send this photo', onclick: async () => { d.close(); const r = await call('say', { name, photo: p.id }); r.error ? tell(r.error) : loadTalk(name) } }, photo(p.id)))), h('.acts', {}, button('Cancel', () => d.close())))); document.body.append(d); d.showModal()
   }
   const money = async () => {
-    const r = await ask({ title: f.shown, options: [{ text: 'Send money', key: 'send', cls: '.main' }, { text: 'Ask for money', key: 'ask' }, { text: 'Remove friend', key: 'remove' }, { text: 'Block', key: 'block', cls: '.bad' }, { text: 'Cancel' }] }); if (!r) return
+    const r = await ask({ title: f.shown, options: [{ text: 'Send money', key: 'send', cls: '.main' }, { text: 'Ask for money', key: 'ask' }, { text: 'Offer a trade', key: 'trade' }, { text: 'Remove friend', key: 'remove' }, { text: 'Block', key: 'block', cls: '.bad' }, { text: 'Cancel' }] }); if (!r) return
     if (r.pick === 'send') return pay(f)
     if (r.pick === 'ask') return askFor(f)
+    if (r.pick === 'trade') return trade(f)
     if (await sure(r.pick === 'block' ? `Block ${f.shown}?` : `Remove ${f.shown}?`, r.pick === 'block' ? 'They cannot write to you or ask you again.' : 'You can add each other again.', r.pick === 'block' ? 'Block' : 'Remove', '.bad') && await act(r.pick, { name })) go('chats')
   }
   setTimeout(() => talk.name === name && drawTalk(true)); loadTalk(name)
-  return [h('div', { id: 'talk', 'aria-live': 'polite' }, h('p.dim', {}, 'One moment…')), h('form.say', { onsubmit: e => { e.preventDefault(); send() } }, h('button.round', { type: 'button', 'aria-label': 'Send a photo', onclick: album }, icon('photo')), h('button.round', { type: 'button', 'aria-label': 'Money and more', onclick: money }, icon('ask')), input, h('button.round.main', { 'aria-label': 'Send' }, icon('send')))]
+  return [h('div', { id: 'talk', 'aria-live': 'polite' }, h('p.dim', {}, 'One moment…')), h('form.say', { onsubmit: e => { e.preventDefault(); send() } }, h('button.round', { type: 'button', 'aria-label': 'Send a photo', onclick: album }, icon('photo')), h('button.round', { type: 'button', 'aria-label': 'Money, trades and more', onclick: money }, icon('ask')), input, h('button.round.main', { 'aria-label': 'Send' }, icon('send')))]
 }
 async function loadMarket(more) {
   if (loadMarket.on) return; loadMarket.on = true
