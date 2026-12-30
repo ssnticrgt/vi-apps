@@ -296,6 +296,7 @@ const push = () => !canPush() ? null : h('.note', {}, h('p', {}, 'Know when a fr
 
 // ---- the first time: on the home screen, signed in, and told when something happens
 const given = (c => /^[A-Z0-9]{8}$/.test(c ?? '') ? c : '')(new URLSearchParams(location.search).get('code')) // from the picture in the game
+if (new URLSearchParams(location.search).get('app')) store.set('ll-app', '1') // it has an icon of its own; the store's one can show this page too
 if (location.search) history.replaceState(null, '', location.pathname + location.hash)
 const spelled = c => c.slice(0, 4) + '-' + c.slice(4)
 function page(name, ...kids) { // nothing of the app around it
@@ -305,6 +306,11 @@ const hello = (n, title, text) => h('.hello', {}, h('img', { src: '/img/leonida1
 const steps = l => h('ol.steps', {}, l.map(([k, title, text]) => h('li', {}, h('i', {}, icon(k)), h('div', {}, h('b', {}, title), text && h('p', {}, text)))))
 const codeCard = () => given && h('.note.code', {}, h('p', {}, 'If it asks for a code there, it is the one your game shows:'), h('strong', {}, spelled(given)), button('Copy the code', async e => { try { await navigator.clipboard.writeText(spelled(given)); e.target.textContent = 'Copied' } catch { tell('It could not be copied.') } }))
 function setup() {
+  if (installed() && store.get('ll-app') !== '1') { // inside the icon of App Store VI: there is no Share there
+    const link = location.origin + '/leonida'
+    return page('setup', hello(1, 'Open it in ' + (apple ? 'Safari' : 'your browser'), 'You are inside the App Store VI icon, and Leonida Link gets one of its own from there.'), steps([['link', 'Copy the link', 'With the button below.'], ['search', 'Open ' + (apple ? 'Safari' : 'your browser'), 'From your home screen, and paste it.'], ['plus', 'Add it to your home screen', 'It shows you how.']]),
+      button('Copy the link', async e => { try { await navigator.clipboard.writeText(link); e.target.textContent = 'Copied' } catch { tell(link) } }, '.main'), button('Use it here', () => { store.set('ll-setup', 'done'); start() }, '.plain'))
+  }
   const stay = button('Use it in the browser', () => { store.set('ll-setup', 'done'); start() }, '.plain'), open = ['phone', 'Open Leonida Link', 'From your home screen. You sign in there.']
   const how = apple ? [['share', 'Press Share', /CriOS|FxiOS|EdgiOS/.test(ua) ? 'The square with an arrow, next to the address.' : 'The square with an arrow. Not there? Press the three dots first.'], ['plus', 'Choose Add to Home Screen', 'Scroll down to find it, or press View More.'], ['check', 'Press Add', 'If it shows Open as Web App, leave it on.'], open]
     : [['menu', 'Open the menu of your browser', /SamsungBrowser/.test(ua) ? 'The three lines at the bottom.' : 'The three dots.'], ['plus', /SamsungBrowser/.test(ua) ? 'Choose Add page to, Home screen' : 'Choose Add to Home screen', 'It may say Install app.'], ['check', 'Say yes', ''], open]
@@ -338,7 +344,7 @@ function bell() {
   page('setup', hello(3, 'Know when something happens', 'A friend writes, somebody wants your car, or money comes in.'), h('.list', {}, row({ left: h('span.dot.yes', {}, icon('bell')), title: 'Only what is for you', sub: 'You can turn it off at any time' })), button('Turn on notifications', async () => { await turnOn(); on() }, '.main'), button('Not now', () => { store.set('ll-push', 'no'); on() }, '.plain'))
 }
 async function start() {
-  if ((apple || android) && !installed() && store.get('ll-setup') !== 'done') return setup()
+  if ((apple || android) && !(installed() && store.get('ll-app') === '1') && store.get('ll-setup') !== 'done') return setup()
   delete document.body.dataset.page; await load()
 }
 // ---- the frame
@@ -363,7 +369,7 @@ function draw() {
   root.replaceChildren(...[k === 'chat' ? chat(id) : (Object.hasOwn(PAGES, k) ? PAGES[k] : PAGES.home)(id)].flat(9).filter(Boolean))
 }
 async function you() {
-  const s = S.me.save, r = await ask({ title: S.me.shown, text: [s ? `Your story: ${s.name}, linked ${day(s.since)}. You can choose another one in the game from ${day(s.next)} on.` : 'No story is linked yet. Do it in the game.'], options: [S.me.push ? { text: 'Turn off notifications', key: 'off' } : { text: 'Turn on notifications', key: 'on' }, { text: `Theme: ${{ light: 'light', dark: 'dark' }[look()] ?? 'automatic'}`, key: 'look' }, (apple || android) && !installed() && { text: 'Add it to your phone', key: 'phone' }, { text: 'Your account', key: 'account' }, { text: 'Close' }].filter(Boolean) })
+  const s = S.me.save, r = await ask({ title: S.me.shown, text: [s ? `Your story: ${s.name}, linked ${day(s.since)}. You can choose another one in the game from ${day(s.next)} on.` : 'No story is linked yet. Do it in the game.'], options: [S.me.push ? { text: 'Turn off notifications', key: 'off' } : { text: 'Turn on notifications', key: 'on' }, { text: `Theme: ${{ light: 'light', dark: 'dark' }[look()] ?? 'automatic'}`, key: 'look' }, (apple || android) && !(installed() && store.get('ll-app') === '1') && { text: 'Add it to your phone', key: 'phone' }, { text: 'Your account', key: 'account' }, { text: 'Close' }].filter(Boolean) })
   if (r?.pick === 'phone') return setup()
   if (r?.pick === 'look') {
     const is = look() ?? 'auto', t = await ask({ title: 'Theme', options: [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([key, text]) => ({ key, text, cls: key === is ? '.main' : '' })) })

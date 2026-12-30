@@ -205,7 +205,7 @@ test('the market by kind, a friend’s cars for sale, the week, and no way aroun
 })
 test('the page and what is put on the home screen carry the code of the game, and nothing else', async () => {
   const get = async p => (await fetch(S.at + p)).text(), app = async p => JSON.parse(await get(p))
-  assert.equal((await app('/leonida.webmanifest')).start_url, '/leonida'); assert.equal((await app('/leonida.webmanifest?code=ABCD2345')).start_url, '/leonida?code=ABCD2345'); assert.equal((await app('/leonida.webmanifest?code=%22%3Ex')).start_url, '/leonida')
+  assert.equal((await app('/leonida.webmanifest')).start_url, '/leonida?app=1'); assert.equal((await app('/leonida.webmanifest?code=ABCD2345')).start_url, '/leonida?app=1&code=ABCD2345'); assert.equal((await app('/leonida.webmanifest?code=%22%3Ex')).start_url, '/leonida?app=1')
   assert.match(await get('/leonida?code=ABCD2345'), /webmanifest\?code=ABCD2345"/); assert.ok(!(await get('/leonida?code="><b>')).includes('<b>'))
   const a = await player(); await d.q("insert into news (title, body, until) values ('Hello', 'World', now() + interval '1 day')"); assert.equal((await a.web('state')).news[0].title, 'Hello'); assert.equal((await a.game('state')).news, undefined); await d.q('delete from news')
 })
