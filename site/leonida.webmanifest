@@ -1,2 +1,0 @@
-{ "id": "/leonida", "name": "Leonida Link VI", "short_name": "Leonida Link", "description": "Friends, cars and money from GTA VI, on your phone.", "start_url": "/leonida", "scope": "/", "display": "standalone", "orientation": "portrait", "background_color": "#0c0c0d", "theme_color": "#ffd426",
-  "icons": [{ "src": "/img/leonida192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/img/leonida512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/img/leonida512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }] }

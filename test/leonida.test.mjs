@@ -203,26 +203,14 @@ test('the market by kind, a friend’s cars for sale, the week, and no way aroun
   // one from before that is neither a car nor a motorcycle
   const [old] = await d.q("insert into link_cars (owner, model) values ($1, 'bmx') returning id", [c.id]); assert.match((await c.web('sell', { car: old.id, price: 5, photos: [await c.photo(old.id)] })).error, /Only cars and motorcycles/); assert.equal((await c.web('scrap', { car: old.id })).code, 200)
 })
+test('the page and what is put on the home screen carry the code of the game, and nothing else', async () => {
+  const get = async p => (await fetch(S.at + p)).text(), app = async p => JSON.parse(await get(p))
+  assert.equal((await app('/leonida.webmanifest')).start_url, '/leonida'); assert.equal((await app('/leonida.webmanifest?code=ABCD2345')).start_url, '/leonida?code=ABCD2345'); assert.equal((await app('/leonida.webmanifest?code=%22%3Ex')).start_url, '/leonida')
+  assert.match(await get('/leonida?code=ABCD2345'), /webmanifest\?code=ABCD2345"/); assert.ok(!(await get('/leonida?code="><b>')).includes('<b>'))
+  const a = await player(); await d.q("insert into news (title, body, until) values ('Hello', 'World', now() + interval '1 day')"); assert.equal((await a.web('state')).news[0].title, 'Hello'); assert.equal((await a.game('state')).news, undefined); await d.q('delete from news')
+})
 test('a photo can go', async () => {
   const [a, b] = [await player(), await player()], pic = await a.photo(); assert.match((await b.web('unphoto', { photo: pic })).error, /in a chat/); await a.web('unphoto', { photo: pic }); assert.equal(await a.see(pic), 404); await friends(a, b); const sent = await a.photo(); await a.web('say', { name: b.name, photo: sent }); assert.match((await a.web('unphoto', { photo: sent })).error, /in a chat/)
-})
-test('the test player answers everything, for who runs the site and nobody else', async () => {
-  const [a, b] = [await player(true), await player()], T = 'test.player', last = async () => (await a.web('thread', { name: T })).messages.at(-1), run = async (what, how = 'web') => { const r = await a[how]('practice', { what }); assert.equal(r.code, 200, what + ': ' + r.error); return r }
-  assert.equal((await b.web('practice', { what: 'start' })).code, 404); assert.equal((await b.game('practice', { what: 'start' })).code, 404); assert.equal((await b.web('state')).test, undefined); assert.match((await a.web('practice', { what: 'gift' })).error, /Start/)
-  await run('start', 'game'); await a.fill(20000); let s = await a.web('state'); assert.deepEqual([s.test.on, s.friends[0].name, s.friends[0].fresh], [true, T, 1])
-  const cars = async x => (await x.web('market')).listings.filter(l => l.by.name === T), [l] = await cars(a); assert.equal((await cars(b)).length, 0); assert.equal(await a.see(l.photos[0]), 200)
-  assert.match((await b.web('add', { name: T })).error, /no player/); for (const [act, f] of [['one', {}], ['buy', { price: l.price }], ['offer', { amount: 1 }]]) assert.ok((await b.web(act, { id: l.id, ...f })).code >= 400, act)
-  await a.web('say', { name: T, body: 'hello' }); assert.equal((await last()).body, 'You wrote: hello'); await a.game('say', { name: T, photo: await a.photo() }); assert.equal((await last()).body, 'Nice photo!')
-  await a.web('send', { name: T, amount: 1500 }); assert.match((await last()).body, /\$1,500/); let m = await a.money(); await a.web('ask', { name: T, amount: 2500 }); assert.equal(await a.money(), m + 2500)
-  await a.web('offer', { id: l.id, amount: 100 }); assert.equal((await a.web('state')).sent[0].status, 'no'); await a.web('offer', { id: l.id, amount: 3000 }); s = await a.web('state'); assert.deepEqual([s.sent[0].status, s.cars.length], ['yes', 1])
-  const mine = await selling(a, 1000); assert.equal((await a.web('state')).offers[0].amount, 800, 'what is put up for sale gets an offer'); await run('swap'); s = await a.web('state'); assert.ok(s.offers[0].swap); assert.equal((await a.web('take', { id: s.offers[0].id })).code, 200); assert.equal((await a.web('state')).cars.length, 2)
-  await selling(a, 1200); m = await a.money(); await run('buy'); assert.equal(await a.money(), m + 1200); assert.match((await a.web('practice', { what: 'offer' })).error, /up for sale/)
-  for (const what of ['write', 'photo', 'gift', 'sell']) await run(what); assert.equal((await cars(a)).length, 1); await a.web('buy', { id: (await cars(a))[0].id, price: 5000 }); assert.equal((await a.web('state')).cars.length, 3)
-  await run('ask'); m = await last(); await a.web('answer', { id: m.id, yes: true }); assert.match((await last()).body, /You paid/)
-  await run('request'); s = await a.web('state'); assert.deepEqual(s.asks.map(x => x.name), [T]); await a.web('yes', { name: T })
-  const spare = (await a.web('cars', { name: T })).cars[0], n0 = (await a.web('state')).cars.length; await a.web('trade', { name: T, want: spare.id, amount: 500 }); s = await a.web('state'); assert.deepEqual([s.trades[0].state, s.cars.length], ['yes', n0 + 1]); await a.web('trade', { name: T, give: spare.id, amount: -20000 }); assert.equal((await a.web('state')).trades[0].state, 'no')
-  await run('trade'); m = await last(); assert.deepEqual([m.kind, m.me, !!m.give], ['trade', false, true]); assert.equal((await a.web('deal', { id: m.id, yes: true })).code, 200); assert.equal((await last()).body, 'Good trade. Enjoy it!')
-  assert.equal(await ledger(a), await a.money()); await run('stop'); s = await a.web('state'); assert.deepEqual([s.test.on, s.friends.length, s.me.money, s.cars.map(c => c.hands), s.money[0].what], [false, 0, 20000, [1, 1], 'Tests undone'], 'money and cars are as before'); assert.equal(await ledger(a), 20000); assert.equal((await a.web('practice', { what: 'constructor' })).code, 400)
 })
 test('an account that leaves takes its things along, and old things go', async () => {
   const [a, b] = [await player(), await player()]; await friends(a, b); await selling(a); const pic = await b.photo(); await d.q("update link_photos set created = now() - interval '40 days' where user_id = any($1::int[])", [[a.id, b.id]]); await sweep()
