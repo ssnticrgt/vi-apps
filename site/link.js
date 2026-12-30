@@ -2,7 +2,7 @@ import { post } from '/app.js'
 const f = document.getElementById('link'), wrong = f.querySelector('.wrong'), b = f.querySelector('button'), name = document.getElementById('newname'), wait = document.getElementById('wait')
 // from the picture that Leonida Link shows: the code is in it
 const given = new URLSearchParams(location.search), to = given.get('to') === 'leonida' ? '/leonida' : null
-if (given.get('code')) { f.elements.code.value = given.get('code').slice(0, 12); b.focus() }
+if (given.get('code')) { f.elements.code.value = given.get('code').slice(0, 12); b.focus(); f.querySelector('a[href^="/login"]').href = '/login?next=' + encodeURIComponent('/link' + location.search) }
 const say = t => { wrong.textContent = t; wrong.hidden = !t }
 f.addEventListener('submit', async e => {
   e.preventDefault(); say(''); b.disabled = true
