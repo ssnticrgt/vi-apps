@@ -88,6 +88,14 @@ const places = () => S.cars.filter(c => !c.out).length
 const sign = big => { const n = places(), inside = [h('img', { src: '/img/leonidadmv.png', alt: '', width: 600, height: 480 }), h('span', {}, h('strong', {}, 'DMV'), h('b', {}, 'Department of Multiversal Vehicles'), h('progress', { max: S.limits.cars, value: n, 'aria-hidden': 'true' }), h('small', {}, `${n} of ${S.limits.cars} places taken`))]; return big ? h('div.sign.big', {}, inside) : h('button.sign', { type: 'button', onclick: () => go('dmv') }, inside) }
 const mine = c => tile(c.photos[0], c.name, c.listing ? `For sale, ${usd(c.listing.price)}` : c.out ? 'In your universe' : 'At the DMV', () => go('car-' + c.id), S.offers.filter(o => c.listing && o.listing === c.listing.id).length, c.bike)
 const myCars = () => [[false, 'At the DMV'], [true, 'In your universe']].map(([out, title]) => { const l = S.cars.filter(c => c.out === out); return l.length > 0 && [h('h2', {}, title), h('.cars', {}, l.map(mine))] })
+// What the DMV charges, and how many new cars can still go in. The game does both; here it is only told.
+const prices = () => {
+  const { fees, newCars, newMins } = S.limits, { left, wait } = S.fresh, line = (k, title, sub, n) => row({ left: h('span.dot.yes', {}, icon(k)), title, sub, right: usd(n), tint: 'money' })
+  return [h('h2', {}, 'Prices and limits'),
+    h('.quota', {}, h('span', {}, h('b', {}, left ? `New cars: ${left} of ${newCars} left` : 'No new cars for now'), h('small', {}, wait ? `All ${newCars} again in ${Math.ceil(wait / 60)} min` : `${newCars} every ${newMins} minutes`)), h('span.pips', { 'aria-hidden': 'true' }, Array.from({ length: newCars }, (_, i) => h('i' + (i < left ? '.on' : ''))))),
+    h('.list', {}, line('garage', 'Portal, car', 'Each way', fees.car), line('bike', 'Portal, motorcycle', 'Each way', fees.bike), ['Basic', 'Advanced', 'Military'].map((t, i) => line('tag', `${t} tracker`, 'To take it out, once', fees.tracker[i + 1]))),
+    h('p.dim', {}, 'Paid from your bank here. If a car does not get to your universe, the portal is paid back.')]
+}
 const forSale = l => tile(l.photos[0], usd(l.price), l.car.name + (l.mine ? ', yours' : ''), () => go('sale-' + l.id), isNew(l) ? 'New' : 0, l.car.bike)
 const empty = (k, title, text) => h('.empty', {}, h('span', {}, icon(k)), h('h2', {}, title), h('p', {}, text))
 async function addFriend() { const r = await ask({ title: 'Add a friend', text: ['Their name on the App Store.'], field: { most: 20 }, options: [{ text: 'Send request', key: 'yes', ok: true, cls: '.main' }, { text: 'Cancel' }] }); if (r) act('add', { name: r.value }) }
@@ -161,7 +169,7 @@ const PAGES = {
     const step = (n, title, text) => h('li', {}, h('i', {}, String(n)), h('div', {}, h('b', {}, title), h('p', {}, text))), kind = (k, title, sub, yes) => row({ left: h('span.dot' + (yes ? '.yes' : ''), {}, icon(k)), title, sub })
     return [sign(true), h('p.only', {}, 'Cars and motorcycles only'),
       h('h2', {}, 'How it works'), h('ol.steps', {}, step(1, 'Put it in', 'In the game: sit in it or stand next to it. An agent comes out of a portal and drives it away. It leaves your game.'), step(2, 'Sell it or trade it', 'On the market to anybody, or with a friend in the chat. It needs photos you took.'), step(3, 'Bring it out', 'A portal opens on the road near you. Register it there before you sell it in the game.')),
-      h('h2', {}, 'What goes in'), h('.list', {}, kind('garage', 'Cars', 'Pickups and vans too', true), kind('bike', 'Motorcycles', 'Any with an engine and two wheels', true), kind('no', 'Nothing else', 'No bicycles, boats, planes, trucks or quads')),
+      prices(), h('h2', {}, 'What goes in'), h('.list', {}, kind('garage', 'Cars', 'Pickups and vans too', true), kind('bike', 'Motorcycles', 'Any with an engine and two wheels', true), kind('no', 'Nothing else', 'No bicycles, boats, planes, trucks or quads')),
       h('h2', {}, 'Is it registered to you?'), h('p.note', {}, 'Then sell it in the game first. Your game makes a registered car again when it is gone, so there would be two; sold, it is off its list. You do not lose it: before the sale the app saves its paint, its parts and your photos, and what the buyer paid is yours too. A stolen or unregistered car goes in right away.'), myCars()]
   },
   market() {

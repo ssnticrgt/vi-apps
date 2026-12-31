@@ -19,7 +19,13 @@ async function player(admin = false) {
   const ask = async (path, body, headers) => { const r = await fetch(S.at + path, { method: 'POST', headers, body }); return { code: r.status, ...await r.json() } }
   const x = { name, id: user.id, save, cookie, key,
     web: (act, f = {}) => ask('/api/leonida/' + act, JSON.stringify(f), { cookie, origin: S.at, 'content-type': 'application/json' }),
-    game: (act, f = {}) => ask('/api/game/leonida/' + act, JSON.stringify(f), { authorization: 'Bearer ' + key }),
+    // what the DMV charges is not what most of these tests are about: unless x.pays, somebody else pays it
+    game: async (act, f = {}) => {
+      const go = () => ask('/api/game/leonida/' + act, JSON.stringify(f), { authorization: 'Bearer ' + key }); if (x.pays || !['car', 'bring'].includes(act)) return go()
+      await d.q('update link_people set money = money + 1000000 where user_id = $1', [user.id]); await d.q('delete from limits where key = $1', ['ll new ' + user.id])
+      const r = await go(), model = act === 'car' ? f.car.model : r.car?.model, fee = r.code !== 200 ? 0 : model === 'sanchez' ? LIMITS.fees.bike : LIMITS.fees.car
+      await d.q('update link_people set money = money - 1000000 + $2::int where user_id = $1', [user.id, fee]); await d.q("delete from link_money where user_id = $1 and what like 'Portal to %'", [user.id]); return r
+    },
     photo: async car => (await ask('/api/game/leonida/photo' + (car ? '?car=' + car : ''), fake(), { authorization: 'Bearer ' + key })).photo,
     see: async (id, as = { cookie }) => (await fetch(`${S.at}/api/leonida/photo/${id}`, { headers: as })).status,
     money: async () => (await x.web('state')).me.money,
@@ -202,6 +208,24 @@ test('the market by kind, a friend’s cars for sale, the week, and no way aroun
   await c.fill(500); await a.web('block', { name: c.name }); assert.match((await c.web('buy', { id: car.listing, price: 70 })).error, /not for sale/)
   // one from before that is neither a car nor a motorcycle
   const [old] = await d.q("insert into link_cars (owner, model) values ($1, 'bmx') returning id", [c.id]); assert.match((await c.web('sell', { car: old.id, price: 5, photos: [await c.photo(old.id)] })).error, /Only cars and motorcycles/); assert.equal((await c.web('scrap', { car: old.id })).code, 200)
+})
+test('the DMV charges: portals each way, trackers, and three new cars in half an hour', async () => {
+  const a = await player(); a.pays = true; const put = (more = {}, f = {}) => a.game('car', { save: a.save, car: { ...CAR, ...more }, ...f }), top = async () => (await a.web('state')).money.slice(0, 2).map(m => [m.what, m.amount, m.note])
+  const { fees } = LIMITS, S0 = await a.web('state'); assert.deepEqual([S0.limits.fees, S0.limits.newCars, S0.fresh], [{ car: 500, bike: 250, tracker: [0, 500, 2000, 5000] }, 3, { left: 3, wait: 0 }])
+  assert.match((await put()).error, /That is \$500, and your bank has \$0/); await a.fill(2499); assert.match((await put({ tracker: 2 })).error, /\$2,500/); assert.deepEqual([(await a.web('state')).fresh.left, (await a.web('state')).cars.length], [3, 0], 'refused: not counted')
+  await a.fill(20001); const { car } = await put({ tracker: 2 }); assert.equal(await a.money(), 20000); assert.deepEqual((await top()).sort(), [['Advanced tracker', -2000, 'Emperor Sultan'], ['Portal to the DMV', -500, 'Emperor Sultan']].map(m => [m[0], m[1], S0 && m[2]]).sort((x, y) => x[0] < y[0] ? -1 : 1))
+  // out, and it never got there: paid back once
+  await a.game('bring', { save: a.save, id: car }); assert.equal(await a.money(), 19500); await Promise.all([1, 2].map(() => a.game('stay', { save: a.save, id: car, never: true }))); await a.game('stay', { save: a.save, id: car, never: true }); assert.equal(await a.money(), 20000); assert.equal((await top())[0][0], 'Portal, paid back')
+  // out, and lost there: the next time costs again. Back as the same one: the portal, and it is no new one
+  await a.game('bring', { save: a.save, id: car }); await a.game('stay', { save: a.save, id: car }); await a.game('bring', { save: a.save, id: car }); assert.equal(await a.money(), 19000); assert.equal((await put({ tracker: 1 }, { id: car })).car, car); assert.equal(await a.money(), 18000); assert.equal((await a.web('state')).fresh.left, 2)
+  await a.game('stay', { save: a.save, id: car, never: true }); assert.equal(await a.money(), 18000, 'it is at the DMV')
+  // their game has it by itself: no portal; sold there: one brings it back, once, also with an empty bank
+  await a.game('bring', { save: a.save, id: car, itself: true }); assert.equal(await a.money(), 18000); await a.game('stay', { save: a.save, id: car, sold: true }); await a.game('stay', { save: a.save, id: car, sold: true }); assert.equal(await a.money(), 17500)
+  // three new ones, a fourth not, not even at once; one that was sold in the game is never left behind
+  assert.equal((await put({ model: 'sanchez', tracker: 9 })).code, 200); assert.equal(await a.money(), 17250); const r = await Promise.all([put(), put(), put()]); assert.equal(r.filter(x => x.code === 200).length, 1); assert.equal(await a.money(), 16750); assert.match((await put()).error, /3 new ones every 30 minutes. Next one in (29|30) min/)
+  const f = (await a.web('state')).fresh; assert.equal(f.left, 0); assert.ok(f.wait > 1700 && f.wait <= 1800); await a.game('withdraw', { save: a.save, amount: 16750 }); assert.equal((await put({ tracker: 3 }, { sold: true })).code, 200); assert.equal(await a.money(), -5500); assert.equal((await a.web('state')).cars.length, 4)
+  await d.q("update limits set until = now() - interval '1 second' where key = $1", ['ll new ' + a.id]); assert.deepEqual((await a.web('state')).fresh, { left: 3, wait: 0 }); assert.match((await put()).error, /your bank has -\$5,500/); await a.fill(6000); assert.equal((await put()).code, 200); assert.equal((await a.web('state')).fresh.left, 2)
+  assert.equal(await a.money(), 0); assert.equal(await ledger(a), 0)
 })
 test('the page and what is put on the home screen carry the code of the game, and nothing else', async () => {
   const get = async p => (await fetch(S.at + p)).text(), app = async p => JSON.parse(await get(p))
