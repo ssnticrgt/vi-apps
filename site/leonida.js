@@ -166,11 +166,10 @@ const PAGES = {
       h('h2', {}, 'Friendship'), button('Remove friend', () => leave(f, 'remove')), button('Block', () => leave(f, 'block'), '.bad')]
   },
   dmv() {
-    const step = (n, title, text) => h('li', {}, h('i', {}, String(n)), h('div', {}, h('b', {}, title), h('p', {}, text))), kind = (k, title, sub, yes) => row({ left: h('span.dot' + (yes ? '.yes' : ''), {}, icon(k)), title, sub })
-    return [sign(true), h('p.only', {}, 'Cars and motorcycles only'),
-      h('h2', {}, 'How it works'), h('ol.steps', {}, step(1, 'Put it in', 'In the game: sit in it or stand next to it. An agent comes out of a portal and drives it away. It leaves your game.'), step(2, 'Sell it or trade it', 'On the market to anybody, or with a friend in the chat. It needs photos you took.'), step(3, 'Bring it out', 'A portal opens on the road near you. Register it there before you sell it in the game.')),
-      prices(), h('h2', {}, 'What goes in'), h('.list', {}, kind('garage', 'Cars', 'Pickups and vans too', true), kind('bike', 'Motorcycles', 'Any with an engine and two wheels', true), kind('no', 'Nothing else', 'No bicycles, boats, planes, trucks or quads')),
-      h('h2', {}, 'Is it registered to you?'), h('p.note', {}, 'Then sell it in the game first. Your game makes a registered car again when it is gone, so there would be two; sold, it is off its list. You do not lose it: before the sale the app saves its paint, its parts and your photos, and what the buyer paid is yours too. A stolen or unregistered car goes in right away.'), myCars()]
+    const step = (n, title, text) => h('li', {}, h('i', {}, String(n)), h('div', {}, h('b', {}, title), h('p', {}, text)))
+    return [sign(true), h('p.only', {}, 'Cars, pickups, vans and motorcycles'),
+      h('h2', {}, 'How it works'), h('ol.steps', {}, step(1, 'Put it in', 'In the game: sit in it or stand next to it. An agent comes out of a portal and drives it away. It leaves your game.'), step(2, 'Sell it or trade it', 'On the market to anybody, or with a friend in the chat. It needs photos you took.'), step(3, 'Bring it out', 'A portal opens on the road near you. To sell it in the game, register it there first.')),
+      prices(), h('h2', {}, 'Is it registered to you?'), h('p.note', {}, 'Then sell it in the game first: you keep the money, and the app keeps the car. A stolen one goes in right away.'), myCars()]
   },
   market() {
     if (!market.list) { loadMarket(); return h('p.dim', {}, 'Looking…') }
