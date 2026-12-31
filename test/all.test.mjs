@@ -10,7 +10,8 @@ import { rich } from '../lib/page.mjs'
 import { ours } from '../lib/files.mjs'
 import { open } from '../lib/db.mjs'
 import * as image from '../lib/image.mjs'
-import { sha } from '../lib/auth.mjs'
+import { sha, create } from '../lib/auth.mjs'
+import * as dlink from '../lib/dlink.mjs'
 const T = 'template/my_app/', enc = s => new TextEncoder().encode(s)
 const base = () => { const m = new Map(readdirSync(T).map(f => [`dice_app/${f}`, new Uint8Array(readFileSync(T + f))])); json(m, j => { j.id = 'dice_app'; j.name = 'Dice' }); return m }
 const run = async (change, o) => { const m = base(); change?.(m); return check(await writeZip([...m]), o) }
@@ -491,4 +492,17 @@ test('a link may be typed the way people do', async () => {
   const d = await open(); await d.q('delete from limits'); await d.q('delete from news'); const boss = person(); await boss('login', { name: 'santicrgt', pass: 'password-of-dev' }); const say = x => boss('announce', { title: 'Hi', body: 'All', days: '1', ...x })
   assert.ok((await say({ url0: 'discord.gg/abc', url1: 'Our site', label1: 'http://a.com/x' })).again); assert.deepEqual((await d.q('select links from news'))[0].links, [{ label: 'discord.gg', url: 'https://discord.gg/abc' }, { label: 'Our site', url: 'https://a.com/x' }])
   assert.match((await say({ label0: 'Discord' })).error, /no address/); assert.match((await say({ url0: 'nope' })).error, /“nope” is not an address/); await d.q('delete from news')
+})
+
+test('a Discord account links to one VI Apps account, and the bot can verify it', async () => {
+  const a = (await create('dmodder', 'passphrase1')).user
+  assert.equal(await dlink.connect(a.id, '111111111111111111', 'Nova'), 'ok')
+  const b = (await create('dother', 'passphrase1')).user
+  assert.equal(await dlink.connect(b.id, '111111111111111111', 'Nova'), 'taken')
+  assert.deepEqual(await dlink.bot({ do: 'linked', discord: '111111111111111111' }), { linked: true, shown: 'dmodder', name: 'dmodder', verified: false, channel: '', role: '' })
+  assert.deepEqual(await dlink.bot({ do: 'verified', discord: '111111111111111111', channel: '222', role: '333' }), { ok: true })
+  const v = await dlink.bot({ do: 'linked', discord: '111111111111111111' })
+  assert.equal(v.verified, true); assert.equal(v.channel, '222'); assert.equal(v.role, '333')
+  await dlink.disconnect(a.id)
+  assert.deepEqual(await dlink.bot({ do: 'linked', discord: '111111111111111111' }), { linked: false })
 })
