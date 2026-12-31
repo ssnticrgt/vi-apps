@@ -503,6 +503,9 @@ test('a Discord account links to one VI Apps account, and the bot can verify it'
   assert.deepEqual(await dlink.bot({ do: 'verified', discord: '111111111111111111', channel: '222', role: '333' }), { ok: true })
   const v = await dlink.bot({ do: 'linked', discord: '111111111111111111' })
   assert.equal(v.verified, true); assert.equal(v.channel, '222'); assert.equal(v.role, '333')
+  // the owner unverifies: perks gone, but the Discord link stays
+  assert.deepEqual(await dlink.bot({ do: 'unverified', discord: '111111111111111111' }), { ok: true })
+  assert.deepEqual(await dlink.bot({ do: 'linked', discord: '111111111111111111' }), { linked: true, shown: 'dmodder', name: 'dmodder', verified: false, channel: '', role: '' })
   await dlink.disconnect(a.id)
   assert.deepEqual(await dlink.bot({ do: 'linked', discord: '111111111111111111' }), { linked: false })
 })
