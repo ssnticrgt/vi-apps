@@ -168,7 +168,7 @@ const PAGES = {
   dmv() {
     const step = (n, title, text) => h('li', {}, h('i', {}, String(n)), h('div', {}, h('b', {}, title), h('p', {}, text)))
     return [sign(true), h('p.only', {}, 'Cars, pickups, vans and motorcycles'),
-      h('h2', {}, 'How it works'), h('ol.steps', {}, step(1, 'Put it in', 'In the game: sit in it or stand next to it. An agent comes out of a portal and drives it away. It leaves your game.'), step(2, 'Sell it or trade it', 'On the market to anybody, or with a friend in the chat. It needs photos you took.'), step(3, 'Bring it out', 'A portal opens on the road near you. To sell it in the game, register it there first.')),
+      h('h2', {}, 'How it works'), h('ol.steps', {}, step(1, 'Put it in', 'In the game: sit in it or stand next to it. An agent comes out of a portal and drives it away. It leaves your game.'), step(2, 'Sell it or trade it', 'On the market to anybody, or with a friend in the chat. It needs photos you took.'), step(3, 'Bring it out', 'A portal opens on the road near you. To make it yours in the game, choose Register in the app first: then the fee you pay there comes back.')),
       prices(), h('h2', {}, 'Is it registered to you?'), h('p.note', {}, 'Then sell it in the game first: you keep the money, and the app keeps the car. A stolen one goes in right away.'), myCars()]
   },
   market() {
