@@ -40,10 +40,14 @@ test('what is missing or wrong is said', async () => {
   bad(await run(m => { for (const [n, b] of [...m]) { m.delete(n); m.set(n.replace('dice_app', 'My App'), b) } }), /small letters/)
 })
 test('what is dangerous is not taken', async () => {
-  for (const n of ['x.exe', 'x.bat', 'x.ps1', 'x.lnk', 'x']) bad(await run(m => m.set('dice_app/' + n, enc('x'))), /trusted makers/)
+  for (const n of ['x.exe', 'x.bat', 'x.ps1', 'x.lnk', 'x']) bad(await run(m => m.set('dice_app/' + n, enc('x'))), /only be in files\//)
   const dll = m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')); m.set('dice_app/files/plugins/y.asi', enc('x')) }, r = await run(dll)
   assert.deepEqual([r.ok, r.risk, r.natives], [true, 'native', ['files/mods/x.dll', 'files/plugins/y.asi']]); bad(await run(dll, { test: true }), /cannot be sent to a phone/); assert.ok((await run(dll, { test: true, trusted: true })).ok)
-  bad(await run(m => { mod(m); m.set('dice_app/files/scripts/x.dll', enc('x')) }), /go in files\/mods/); bad(await run(m => { mod(m); m.set('dice_app/files/mods/x.exe', enc('x')) }), /trusted makers/)
+  bad(await run(m => { mod(m); m.set('dice_app/files/scripts/x.dll', enc('x')) }), /go in files\/mods/)
+  // what comes inside a library (uBlock, CodeMirror) is no danger
+  const lib = await run(m => { mod(m); for (const n of ['README', 'empty', 'codemirror.LICENSE', 'LICENSE-APACHE-2.0', 'LICENSE.MIT', 'noop.mp4', 'noop.xml']) m.set('dice_app/files/scripts/lib/' + n, enc('x')) }); assert.deepEqual([lib.errors, lib.risk], [[], 'native'])
+  // programs wait for a person, who sees each by name; nobody sees a test first
+  for (const n of ['LICENSE.exe', 'a.LICENSE.bat', 'README.cmd', 'x.exe', 'x.jar']) { const p = m => { mod(m); m.set('dice_app/files/scripts/' + n, enc('x')) }, r = await run(p); assert.deepEqual([r.errors, r.risk, r.natives], [[], 'native', ['files/scripts/' + n]]); bad(await run(p, { test: true }), /cannot be sent to a phone/) }
   assert.equal((await run(m => { mod(m); m.set('dice_app/files/mods/x.dll', enc('x')) }, { trusted: true })).risk, 'native')
   bad(await run(m => { mod(m); m.set('dice_app/files/vise_core.txt', enc('x')) }), /only have scripts/)
   for (const n of ['scripts/app_store_vi/store.json', 'plugins/AppStoreVI.txt', 'scripts/phone_kit/sdk/phone-kit.js']) bad(await run(m => { mod(m); m.set('dice_app/files/' + n, enc('x')) }, { trusted: true }), /belongs to the store/)
@@ -135,7 +139,7 @@ test('stars and comments', async () => {
 test('an app from its maker to the game, and its next version', async () => {
   assert.ok((await upload(ana, m => m.delete('dice_app/icon.png'))).result.errors[0].includes('icon.png'))
   assert.ok((await ana('submit', { url: 'https://evil.com/x.zip' })).result.errors.length)
-  assert.ok((await upload(ana, m => { mod(m); m.set('dice_app/files/mods/x.exe', enc('x')) })).result.errors.length)
+  assert.ok((await upload(ana, m => { mod(m); m.set('dice_app/files/scripts/x.dll', enc('x')) })).result.errors.length)
   assert.match((await upload(ana, null, '', {})).result.errors.join(), /Subtitle is empty[^]*description is too short[^]*Choose a kind/)
   assert.equal((await upload(ana, null, 'The first one')).ok, true)
   assert.match((await upload(ana, m => json(m, j => j.version = '1.1'))).result.errors[0], /still waiting/)
@@ -404,6 +408,11 @@ test('who runs the site is told when an app comes in', async () => {
     const send = async (p, id) => { const m = base(), t = await p('ticket'), z = await writeZip([...m].map(([n, b]) => [n.replace('dice_app', id), n === 'dice_app/app.json' ? enc(new TextDecoder().decode(b).replaceAll('dice_app', id)) : b])), { url } = await fetch(at + t.put, { method: 'POST', body: z }).then(r => r.json()); assert.deepEqual((await p('submit', { url, page: PAGE })).result?.errors, []) }
     await send(ivy, 'ivy_one'); assert.equal(got.length, 1); assert.equal(got[0].title, 'New app to review'); assert.match(got[0].body, /by ivy_mods/)
     await send(boss, 'boss_one'); assert.equal(got.length, 1)
+    // an update from GitHub that is not taken: said once, with why
+    await d.q("insert into repos (app, repo, asset, setup, tag) values ('ivy_one', 'ivy/mod', 'x.zip', '{\"id\": 5}', '')")
+    const gone = () => fetch(at + '/api/sync', { method: 'POST', headers: { authorization: 'Bearer dev', 'content-type': 'application/json' }, body: JSON.stringify({ release: { app: 'ivy_one', gone: true } }) }).then(r => r.json())
+    assert.equal((await gone()).new, false); await gone(); assert.equal(got.length, 2); const told = got.pop(); assert.match(told.title, /did not come in/); assert.match(told.body, /^ivy_one: .*private now/)
+    await d.q("delete from repos where app = 'ivy_one'")
     code = 410; await send(ivy, 'ivy_two'); await send(ivy, 'ivy_three'); assert.equal(got.length, 2)
   } finally { r.close(); r.closeAllConnections() }
 })
@@ -463,7 +472,7 @@ test('an app on GitHub: only its maker’s, and new releases come in by themselv
     // what cannot be taken is said once, and is not asked for again
     const old = await rel('v1.2.5', '1.2.5'); await robot({ release: now(old) }); assert.match(await note(), /not newer than version 1\.3/)
     const moved = await rel('v1.4', '1.4', await writeZip([['new place/scripts/kim.luau', enc('x')]])); await robot({ release: now(moved) }); assert.match(await note(), /not where they were/); const n = hits.length; await robot({ release: now(moved) }); assert.equal(hits.length, n); assert.match((await kim.see('/dashboard/app/kim_app/versions')).text, /Needs a look[^]*not where they were/)
-    const bad = await rel('v1.5', '1.5', await files('1.5', [['Kim-1.5/scripts/run.exe', enc('x')]])); await robot({ release: now(bad) }); assert.match(await note(), /trusted makers/); assert.equal((await rows()).length, 2)
+    const bad = await rel('v1.5', '1.5', await files('1.5', [['Kim-1.5/scripts/run.dll', enc('x')]])); await robot({ release: now(bad) }); assert.match(await note(), /go in files\/mods/); assert.equal((await rows()).length, 2)
     // the code is gone, or it is another repository by the same name: nothing is taken. It may be renamed
     const six = await rel('v1.6', '1.6'); has.set('/kim/mod/HEAD/vi-apps.txt', e.code); await robot({ release: now(six) }); assert.match(await note(), /not in the repository/)
     has.set('/kim/mod/HEAD/vi-apps.txt', k.code); assert.equal((await robot({ release: { ...now(six), id: 78 } })).new, false); assert.match(await note(), /another repository/); await robot({ release: { app: 'kim_app', gone: true } }); assert.match(await note(), /private now/)

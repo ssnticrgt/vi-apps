@@ -6,7 +6,8 @@ export const FORMAT = 1
 export const KINDS = ['Business', 'Casino', 'Finance', 'Games', 'Lifestyle', 'Music', 'News', 'Photo', 'Shopping', 'Simulation', 'Social', 'Travel', 'Utilities', 'Weather']
 export const MOST = 50 << 20 // of the zip; makers on the trusted list may go over it
 const FIELDS = { name: [40, 'the name of your app'], subtitle: [60, 'what it does, in a few words'] }
-const PLAIN = /\.(luau|json|html|css|js|png|jpe?g|webp|svg|gif|wav|mp3|ogg|opus|txt|md|toml|ini|ttf|otf|woff2?)$/i
+const PLAIN = /\.(luau|json|html|css|js|png|jpe?g|webp|svg|gif|wav|mp3|ogg|opus|mp4|webm|txt|md|xml|toml|ini|ttf|otf|woff2?)$/i
+const NOTE = /(^|[/.])(LICEN[CS]E[^/.]*(\.(\d+|txt|MIT|BSD|[AL]?GPL|MPL|APACHE|OFL|ISC|ZLIB)[^/.]*)*|NOTICE|README)$/i // not LICENSE.exe
 export const NATIVE = /\.(dll|asi)$/i
 // what the store and the runner themselves are made of
 export const THEIRS = /^(scripts\/(app_store_vi|phone_kit\/sdk|phone_kit_runtime\.luau)|plugins\/(AppStoreVI|PhoneKit|phone-kit|vise)|mods\/vc-network-apps\.txt)/i
@@ -66,7 +67,13 @@ export async function check(bytes, { trusted = false, test = false } = {}) {
         if (!/^files\/(mods|plugins)\//.test(n)) no(`${n}: .dll and .asi files go in files/mods or files/plugins.`)
         else if (test && !trusted) no(`${n}: a mod with .dll or .asi files cannot be sent to a phone from here. Copy it into VODKA yourself to try it; you can upload it to the store.`)
       }
-      else if (!PLAIN.test(n) && !/(^|\/)LICEN[CS]E[^/]*$|(^|\/)NOTICE$/i.test(n)) { if (n.startsWith('files/')) r.risk = 'native'; if (!trusted) no(`${n}: this kind of file is only taken from trusted makers. Ask on our Discord.`) }
+      // what else a mod has, programs (.exe, .bat) too, waits for that person, who sees each one by its name. With no extension it is only data
+      else if (!PLAIN.test(n) && !NOTE.test(n)) {
+        const own = n.startsWith('files/'), bare = !n.split('/').at(-1).includes('.')
+        if (own) { r.risk = 'native'; if (!bare) r.natives.push(n) }
+        if (!trusted && !own) no(`${n}: this kind of file can only be in files/, in a mod of its own.`)
+        else if (!trusted && test && !bare) no(`${n}: a mod with programs or files like this cannot be sent to a phone from here. Copy it into VODKA yourself to try it; you can upload it to the store.`)
+      }
     }
     if (own.length && r.risk === 'safe') r.risk = 'scripts'
     const hosts = new Set()
@@ -134,5 +141,5 @@ export async function check(bytes, { trusted = false, test = false } = {}) {
 export const RISK = {
   safe: 'Runs inside the store. It cannot reach your files, the internet or the game.',
   scripts: 'Has scripts of its own that work with the game.',
-  native: 'Has programs of its own (.dll, .asi or others). They can reach the whole PC, so these are looked at more closely.',
+  native: 'Has programs of its own (.dll, .asi, .exe, .bat or others). They can reach the whole PC, so these are looked at more closely.',
 }
